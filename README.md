@@ -1,4 +1,4 @@
-# HuntKit
+# HuntKit - Standard Edition (God mode coming soon...)
 
 [![CI](https://github.com/Raresney/HuntKit/actions/workflows/ci.yml/badge.svg)](https://github.com/Raresney/HuntKit/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
@@ -155,8 +155,8 @@ steps:
   - uses: Raresney/HuntKit@v1
     id: hunt
     with:
-      target: example.com     # domain, IP, or CIDR — authorised assets only
-      scope: "*.example.com"  # defaults to the target
+      target: example.com # domain, IP, or CIDR — authorised assets only
+      scope: "*.example.com" # defaults to the target
   - uses: github/codeql-action/upload-sarif@v3
     with:
       sarif_file: ${{ steps.hunt.outputs.sarif }}
@@ -220,26 +220,26 @@ With a single workspace, `-p` is inferred.
 
 ## Commands
 
-| Command | What it does |
-| --- | --- |
-| `doctor` | Show which external tools are installed / missing, and where data lives. |
-| `init <program> -s <scope>` | Create a workspace and set in/out scope (`*.wildcards` ok). |
-| `recon <domain\|ip\|cidr> [--stage] [--threads] [--fresh] [--no-cache] [--no-verify]` | Parallel, resumable recon pipeline. An IP/CIDR seed skips the subdomain phase. Confirms signals with a bounded probe afterwards unless `--no-verify`. |
-| `verify -p <program>` | Confirm path/panel signals against the live target (scope-guarded). Marks each confirmed, dead, or unverified so reports and SARIF separate findings from leads. |
-| `scan -p <program> [--tool] [--threads] [--no-cache] [--nuclei-arg]` | Run the vuln/fuzz scanners (nuclei, dalfox) over the gathered in-scope URLs. `-N` passes extra args through to nuclei. |
-| `enrich -p <program> [--favicon/--no-favicon] [--asn/--no-asn]` | Favicon hashes (Shodan pivot) + ASN/BGP origin per host. |
-| `shots -p <program>` | Screenshot every live in-scope URL (gowitness) for the report gallery. |
-| `analyze -p <program>` | Score hosts Low→Critical and roll signals into attack paths. |
-| `playbook [<id>] [--md]` | List the bug-class knowledge base, or render one playbook. |
-| `report -p <program> [-f md\|html\|json\|sarif\|pdf]` | Write an engagement report. `-f sarif` emits SARIF 2.1.0 for GitHub code scanning / CI. |
-| `diff -p <program> [--save] [--against <id>] [--list]` | Snapshot the result set and show what changed since a baseline. |
-| `dashboard -p <program> [--watch <secs>]` | One-screen engagement overview; `--watch` redraws it live. |
-| `monitor <domain> -p <program> [--webhook <url>] [--notify-on findings\|changes] [--interval <min>]` | Re-sweep, diff vs. last snapshot, and webhook-notify on new findings. |
-| `advise -p <program> [--provider] [--yes]` | LLM action plan (local, or cloud with approval). |
-| `secrets <paths…> [--endpoints] [--out]` | Scan gathered text for leaked secrets + JS endpoints (redacted). |
-| `fingerprint <file\|-> [--out]` | Identify CDN / WAF / cloud / tech from response headers. |
-| `config` · `plugins` · `workspace` | Manage config, inspect the tool registry, list workspaces. |
-| `clean -p <program>` | Reset stage state and/or clear the tool cache. |
+| Command                                                                                              | What it does                                                                                                                                                     |
+| ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `doctor`                                                                                             | Show which external tools are installed / missing, and where data lives.                                                                                         |
+| `init <program> -s <scope>`                                                                          | Create a workspace and set in/out scope (`*.wildcards` ok).                                                                                                      |
+| `recon <domain\|ip\|cidr> [--stage] [--threads] [--fresh] [--no-cache] [--no-verify]`                | Parallel, resumable recon pipeline. An IP/CIDR seed skips the subdomain phase. Confirms signals with a bounded probe afterwards unless `--no-verify`.            |
+| `verify -p <program>`                                                                                | Confirm path/panel signals against the live target (scope-guarded). Marks each confirmed, dead, or unverified so reports and SARIF separate findings from leads. |
+| `scan -p <program> [--tool] [--threads] [--no-cache] [--nuclei-arg]`                                 | Run the vuln/fuzz scanners (nuclei, dalfox) over the gathered in-scope URLs. `-N` passes extra args through to nuclei.                                           |
+| `enrich -p <program> [--favicon/--no-favicon] [--asn/--no-asn]`                                      | Favicon hashes (Shodan pivot) + ASN/BGP origin per host.                                                                                                         |
+| `shots -p <program>`                                                                                 | Screenshot every live in-scope URL (gowitness) for the report gallery.                                                                                           |
+| `analyze -p <program>`                                                                               | Score hosts Low→Critical and roll signals into attack paths.                                                                                                     |
+| `playbook [<id>] [--md]`                                                                             | List the bug-class knowledge base, or render one playbook.                                                                                                       |
+| `report -p <program> [-f md\|html\|json\|sarif\|pdf]`                                                | Write an engagement report. `-f sarif` emits SARIF 2.1.0 for GitHub code scanning / CI.                                                                          |
+| `diff -p <program> [--save] [--against <id>] [--list]`                                               | Snapshot the result set and show what changed since a baseline.                                                                                                  |
+| `dashboard -p <program> [--watch <secs>]`                                                            | One-screen engagement overview; `--watch` redraws it live.                                                                                                       |
+| `monitor <domain> -p <program> [--webhook <url>] [--notify-on findings\|changes] [--interval <min>]` | Re-sweep, diff vs. last snapshot, and webhook-notify on new findings.                                                                                            |
+| `advise -p <program> [--provider] [--yes]`                                                           | LLM action plan (local, or cloud with approval).                                                                                                                 |
+| `secrets <paths…> [--endpoints] [--out]`                                                             | Scan gathered text for leaked secrets + JS endpoints (redacted).                                                                                                 |
+| `fingerprint <file\|-> [--out]`                                                                      | Identify CDN / WAF / cloud / tech from response headers.                                                                                                         |
+| `config` · `plugins` · `workspace`                                                                   | Manage config, inspect the tool registry, list workspaces.                                                                                                       |
+| `clean -p <program>`                                                                                 | Reset stage state and/or clear the tool cache.                                                                                                                   |
 
 Bug classes: `idor`, `bac`, `xss`, `ssrf`, `sqli`, `ssti`, `subtakeover`,
 `authn`, `cors`.
@@ -300,13 +300,13 @@ reporting, AI and scanner layers are pure feature packages that build on a small
 
 The framework is built around declarative catalogs:
 
-| To add… | Drop a row in… |
-| --- | --- |
-| an external tool | a one-file plugin in `huntkit/plugins/` |
-| a scoring heuristic | `PORT_RULES` / `PATH_RULES` / … in `huntkit/intel/signals.py` |
-| a bug-class playbook | `PLAYBOOKS` in `huntkit/knowledge/playbooks.py` |
-| a secret pattern | `SECRET_PATTERNS` in `huntkit/secrets/patterns.py` |
-| a CDN/WAF/tech fingerprint | `FINGERPRINT_RULES` in `huntkit/fingerprint/rules.py` |
+| To add…                    | Drop a row in…                                                |
+| -------------------------- | ------------------------------------------------------------- |
+| an external tool           | a one-file plugin in `huntkit/plugins/`                       |
+| a scoring heuristic        | `PORT_RULES` / `PATH_RULES` / … in `huntkit/intel/signals.py` |
+| a bug-class playbook       | `PLAYBOOKS` in `huntkit/knowledge/playbooks.py`               |
+| a secret pattern           | `SECRET_PATTERNS` in `huntkit/secrets/patterns.py`            |
+| a CDN/WAF/tech fingerprint | `FINGERPRINT_RULES` in `huntkit/fingerprint/rules.py`         |
 
 ---
 
