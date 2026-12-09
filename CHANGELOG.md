@@ -15,6 +15,9 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   writes each decision and outcome to `<workspace>/audit.jsonl`. Approvals bind
   to one action, target, and parameter set and expire. The `verify` phase is
   the first caller: every host is cleared by the gateway before it is probed.
+- The `recon` and `monitor` seed checks go through the gateway (`recon.seed`,
+  `monitor.seed`) and are recorded in `audit.jsonl`. An IP seed is checked as a
+  one-address network, the same rule `recon` used before.
 - Active verification: a new `verify` phase probes each path/panel signal with a
   bounded, scope-guarded HTTP request and marks it confirmed, dead, or
   unverified. It runs by default after recon (disable with `--no-verify` or the
