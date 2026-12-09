@@ -367,8 +367,17 @@ Private track (this repo):
    creates keys and signs licenses by hand, and the private key stays outside
    every repository. The license server is still Phase 3b.
 
-Later private milestones follow the feature catalog: G3 Burp bridge, G4 agents,
-G5 testing engine and evidence, G6 attack graph, G7 web dashboard.
+4. G3, Burp bridge, ingestion half. Done: `huntkit godmode bridge serve|info`
+   runs a loopback-only HTTP bridge with a per-session token, `Host` and
+   `Origin` checks, and body and batch limits. It feeds the G1 traffic engine.
+   It refuses a workspace without an in-scope list, because it sees everything
+   Burp proxies. `extensions/burp/` is the Montoya extension, with a suite tab,
+   "Send to HuntKit" on selected items, and opt-in forwarding of in-scope proxy
+   traffic. The Repeater drafts and other actions that change traffic wait for
+   the policy gateway (public Phase 2).
+
+Later private milestones follow the feature catalog: G4 agents, G5 testing
+engine and evidence, G6 attack graph, G7 web dashboard.
 
 Public track (`HuntKit`), merged into Pro as each piece lands:
 

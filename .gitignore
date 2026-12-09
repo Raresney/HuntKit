@@ -16,3 +16,8 @@ htmlcov/
 .huntkit/
 workspaces/
 *.report.md
+
+# Burp extension build output
+extensions/burp/build/
+extensions/burp/.gradle/
+extensions/burp/*.jar

@@ -71,6 +71,7 @@ FEATURES: tuple[Feature, ...] = (
             "intelligence engine."
         ),
         milestone="G3",
+        status=FeatureStatus.AVAILABLE,
         requires=("java",),
     ),
     Feature(
