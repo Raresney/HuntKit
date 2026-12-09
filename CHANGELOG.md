@@ -8,6 +8,13 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Policy layer (`huntkit/policy/`). Scope matching moved out of the workspace
+  into `policy/scope.py`; `Workspace.in_scope` and `network_in_scope` delegate
+  to it and behave as before. A new action gateway checks scope, then the
+  action's fixed risk level (R0 to R3), then an approval for R2 actions, and
+  writes each decision and outcome to `<workspace>/audit.jsonl`. Approvals bind
+  to one action, target, and parameter set and expire. The `verify` phase is
+  the first caller: every host is cleared by the gateway before it is probed.
 - Active verification: a new `verify` phase probes each path/panel signal with a
   bounded, scope-guarded HTTP request and marks it confirmed, dead, or
   unverified. It runs by default after recon (disable with `--no-verify` or the

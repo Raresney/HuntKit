@@ -11,6 +11,7 @@ from __future__ import annotations
 from ..core.config import Config
 from ..core.workspace import Workspace
 from ..intel.signals import scan_signals, url_host
+from ..policy import ActionRequest
 from .client import probe
 from .engine import ProbeFn, base_for_host, verify_signals
 from .store import save_results
@@ -21,6 +22,9 @@ _URLS = "urls/urls.txt"
 _PORTS = "recon/ports.txt"
 _SUBS = "recon/subdomains.txt"
 _RESOLVED = "recon/resolved.txt"
+
+ACTOR = "verify"
+ACTION = "verify.probe"
 
 
 def _hosts(ws: Workspace, live: list[str]) -> list[str]:
@@ -41,10 +45,15 @@ def run_verify(ws: Workspace, config: Config, *, probe_fn: ProbeFn = probe) -> i
     url_pool = list(dict.fromkeys(live + urls))
 
     signals = scan_signals(ports=ports, urls=url_pool, hosts=hosts)
+    gateway = ws.gateway()
+
+    def authorize(host: str) -> bool:
+        return gateway.allows(ActionRequest(ACTOR, ACTION, host))
+
     results = verify_signals(
         signals,
         bases=base_for_host(live),
-        in_scope=ws.in_scope,
+        authorize=authorize,
         probe_fn=probe_fn,
         delay=config.http.delay,
         timeout=10.0,
@@ -53,4 +62,6 @@ def run_verify(ws: Workspace, config: Config, *, probe_fn: ProbeFn = probe) -> i
         proxy=config.http.proxy,
     )
     save_results(ws, results)
+    for (host, signal_id), result in sorted(results.items()):
+        gateway.report(ActionRequest(ACTOR, ACTION, host), result.state.name.lower(), signal_id)
     return len(results)

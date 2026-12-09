@@ -41,7 +41,7 @@ def test_panel_200_non_baseline_is_unverified_not_confirmed():
     out = verify_signals(
         [_sig("admin-panel", Severity.MEDIUM)],
         bases={"h": "http://h"},
-        in_scope=lambda h: True,
+        authorize=lambda h: True,
         probe_fn=fake,
     )
     assert out[("h", "admin-panel")].state is VerifyState.UNVERIFIED
@@ -53,7 +53,7 @@ def test_confirmed_when_predicate_matches():
     out = verify_signals(
         [_sig("git-exposed")],
         bases={"h": "http://h"},
-        in_scope=lambda h: True,
+        authorize=lambda h: True,
         probe_fn=lambda u, **k: hit.get(u, miss),
     )
     assert out[("h", "git-exposed")].state is VerifyState.CONFIRMED
@@ -67,7 +67,7 @@ def test_catch_all_host_is_marked_dead_even_when_predicate_would_pass():
     out = verify_signals(
         [_sig("admin-panel", Severity.MEDIUM)],
         bases={"h": "http://h"},
-        in_scope=lambda h: True,
+        authorize=lambda h: True,
         probe_fn=page,
     )
     assert out[("h", "admin-panel")].state is VerifyState.DEAD
@@ -77,14 +77,14 @@ def test_transport_error_stays_unverified():
     out = verify_signals(
         [_sig("git-exposed")],
         bases={"h": "http://h"},
-        in_scope=lambda h: True,
+        authorize=lambda h: True,
         probe_fn=lambda u, **k: Probe(u, 0, "", "", 0),
     )
     assert out[("h", "git-exposed")].state is VerifyState.UNVERIFIED
 
 
 def test_signal_without_base_is_skipped():
-    out = verify_signals([_sig("git-exposed")], bases={}, in_scope=lambda h: True, probe_fn=_boom)
+    out = verify_signals([_sig("git-exposed")], bases={}, authorize=lambda h: True, probe_fn=_boom)
     assert ("h", "git-exposed") not in out
 
 
@@ -96,7 +96,7 @@ def test_out_of_scope_host_is_never_probed():
         return Probe(u, 200, "", "", 0)
 
     verify_signals(
-        [_sig("git-exposed")], bases={"h": "http://h"}, in_scope=lambda h: False, probe_fn=spy
+        [_sig("git-exposed")], bases={"h": "http://h"}, authorize=lambda h: False, probe_fn=spy
     )
     assert calls == []
 
@@ -105,7 +105,7 @@ def test_signal_without_a_verifier_is_skipped():
     out = verify_signals(
         [_sig("reflect-param", Severity.LOW)],
         bases={"h": "http://h"},
-        in_scope=lambda h: True,
+        authorize=lambda h: True,
         probe_fn=lambda u, **k: Probe(u, 200, "x", "text/html", 1),
     )
     assert ("h", "reflect-param") not in out
@@ -117,7 +117,7 @@ def test_predicate_false_is_dead():
     out = verify_signals(
         [_sig("git-exposed")],
         bases={"h": "http://h"},
-        in_scope=lambda h: True,
+        authorize=lambda h: True,
         probe_fn=lambda u, **k: html.get(u, miss),
     )
     assert out[("h", "git-exposed")].state is VerifyState.DEAD

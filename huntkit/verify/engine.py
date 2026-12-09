@@ -69,12 +69,16 @@ def verify_signals(
     signals: list[Signal],
     *,
     bases: dict[str, str],
-    in_scope: Callable[[str], bool],
+    authorize: Callable[[str], bool],
     probe_fn: ProbeFn = probe,
     delay: float = 0.0,
     **probe_kwargs: object,
 ) -> dict[tuple[str, str], VerifyResult]:
-    """Probe every signal that has a verifier; return results keyed by (host, id)."""
+    """Probe every signal that has a verifier; return results keyed by (host, id).
+
+    ``authorize`` is asked once per host before anything is sent to it; a host
+    it refuses gets no probe at all.
+    """
     by_host: dict[str, list[Signal]] = defaultdict(list)
     for sig in signals:
         if sig.id in VERIFIERS:
@@ -83,7 +87,7 @@ def verify_signals(
     results: dict[tuple[str, str], VerifyResult] = {}
     for host, host_signals in by_host.items():
         base = bases.get(host)
-        if base is None or not in_scope(host):
+        if base is None or not authorize(host):
             continue
         baseline = probe_fn(f"{base}/{secrets.token_hex(8)}", **probe_kwargs)
         if delay > 0:
