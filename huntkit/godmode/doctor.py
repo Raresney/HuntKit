@@ -22,8 +22,9 @@ from pathlib import Path
 
 from ..ai import get_provider
 from ..core.config import Config
-from .edition import CORE_VERSION, LICENSE_STATE, MIN_CORE, core_compatible
+from .edition import CORE_VERSION, MIN_CORE, core_compatible
 from .features import FEATURES
+from .licensing.state import LicenseState, Status, current
 
 WhichFn = Callable[[str], str | None]
 FindSpecFn = Callable[[str], object]
@@ -113,8 +114,20 @@ def check_ai(config: Config) -> Check:
     )
 
 
-def check_license() -> Check:
-    return Check("license", CheckState.INFO, LICENSE_STATE)
+def check_license(st: LicenseState | None = None) -> Check:
+    """A missing license only warns: the free commands still work without one."""
+    st = st or current()
+    if st.status is Status.VALID:
+        return Check("license", CheckState.OK, st.summary())
+    if st.status is Status.MISSING:
+        return Check(
+            "license",
+            CheckState.WARN,
+            "none activated; paid features are locked (`huntkit godmode license activate <file>`)",
+        )
+    if st.status is Status.GRACE:
+        return Check("license", CheckState.WARN, st.summary())
+    return Check("license", CheckState.FAIL, st.summary())
 
 
 def run_checks(

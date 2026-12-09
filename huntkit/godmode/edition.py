@@ -20,10 +20,6 @@ GODMODE_VERSION = "0.1.0-dev"
 # Oldest core release this layer was written against.
 MIN_CORE: tuple[int, int, int] = (0, 4, 0)
 
-# Licensing lands in milestone G2. Until then the edition runs unlicensed and
-# reports that state in `status` and `doctor`.
-LICENSE_STATE = "not enforced yet (licensing lands in G2)"
-
 _VERSION_RE = re.compile(r"^\s*v?(\d+)(?:\.(\d+))?(?:\.(\d+))?")
 
 
@@ -57,13 +53,17 @@ class EditionInfo:
     license: str
 
 
-def edition_info(core_version: str = CORE_VERSION) -> EditionInfo:
-    """Describe the running build."""
+def edition_info(core_version: str = CORE_VERSION, license: str | None = None) -> EditionInfo:
+    """Describe the running build; ``license`` defaults to the activated one."""
+    if license is None:
+        from .licensing.state import current
+
+        license = current().summary()
     return EditionInfo(
         edition=EDITION,
         title=EDITION_TITLE,
         core_version=core_version,
         godmode_version=GODMODE_VERSION,
         core_ok=core_compatible(core_version),
-        license=LICENSE_STATE,
+        license=license,
     )

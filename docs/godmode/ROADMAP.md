@@ -358,7 +358,14 @@ Private track (this repo):
    `PARAM_RULES` catalog. Commands: `huntkit godmode traffic import|endpoints|params`.
    Output is the same whatever order the traffic is imported in. The context
    graph from Phase 4+5 moves to G6, where the attack graph needs it.
-3. G2, licensing 3a: offline Ed25519 verification and the `license` commands.
+3. G2, licensing 3a. Done: `huntkit/godmode/licensing/` verifies
+   `HK1.<payload>.<signature>` tokens offline against the Ed25519 public keys in
+   `keys.py`, and `huntkit godmode license activate|status|deactivate` manages
+   the stored token. Paid features (every catalog row with `paid=True`, today
+   the `traffic` commands) stop with exit code 3 when no license grants them;
+   during the grace period they run and warn. `scripts/godmode/issue_license.py`
+   creates keys and signs licenses by hand, and the private key stays outside
+   every repository. The license server is still Phase 3b.
 
 Later private milestones follow the feature catalog: G3 Burp bridge, G4 agents,
 G5 testing engine and evidence, G6 attack graph, G7 web dashboard.

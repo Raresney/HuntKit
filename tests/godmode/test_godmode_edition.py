@@ -58,7 +58,8 @@ def test_edition_info_describes_the_build():
     assert info.title == "God Mode"
     assert info.core_version == __version__
     assert info.core_ok is True
-    assert "G2" in info.license  # honest: licensing is not built yet
+    assert info.license == "none activated"  # isolated config home has no license
+    assert edition_info(license="valid: x").license == "valid: x"
 
 
 def test_edition_info_flags_an_old_core():
@@ -79,7 +80,7 @@ def test_catalog_is_in_milestone_order():
 
 def test_only_the_skeleton_is_available_in_g0():
     # status must never claim a feature that is not built
-    assert [f.id for f in available_features()] == ["godmode_core", "http_intel"]
+    assert [f.id for f in available_features()] == ["godmode_core", "http_intel", "licensing"]
     core = get_feature("godmode_core")
     assert core is not None and core.available
     assert core.status is FeatureStatus.AVAILABLE
