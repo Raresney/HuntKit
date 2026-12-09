@@ -1,0 +1,265 @@
+"""The local bridge the Burp extension talks to.
+
+It is a small HTTP server with one job: accept requests and responses that
+Burp captured and feed them to the traffic engine, so they get the same
+redaction, scope check and endpoint inventory as a file import.
+
+Each guard below blocks a specific way in:
+
+- It binds to a loopback address only, so nothing off the machine can reach it.
+- Every request needs the per-session bearer token, compared in constant time.
+- The ``Host`` header must name the loopback address and port. A web page that
+  rebinds its DNS name to 127.0.0.1 would send its own host name and fail here.
+- Requests that carry an ``Origin`` header are refused. Browsers add one to
+  cross-site requests; the extension never sends one.
+- Bodies and batches have size limits, enforced before the body is read.
+
+The bridge only receives. It never sends traffic to a target.
+"""
+
+from __future__ import annotations
+
+import base64
+import binascii
+import hmac
+import ipaddress
+import json
+import logging
+import secrets
+import threading
+from dataclasses import asdict, dataclass
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
+
+from ...core.workspace import Workspace
+from ..traffic.importers import exchange_from_raw
+from ..traffic.store import ImportResult, import_exchanges
+
+log = logging.getLogger("huntkit.godmode.bridge")
+
+API = "/v1"
+SOURCE = "burp-live"
+DEFAULT_PORT = 8765
+MAX_BODY = 16 * 1024 * 1024
+MAX_ITEMS = 500
+
+
+class BridgeError(ValueError):
+    """The bridge cannot start with the given settings."""
+
+
+class BadItem(ValueError):
+    """One item in a batch is malformed."""
+
+
+def new_token() -> str:
+    return secrets.token_urlsafe(32)
+
+
+def _b64(value: Any, field: str) -> str:
+    if value is None or value == "":
+        return ""
+    if not isinstance(value, str):
+        raise BadItem(f"{field} must be a base64 string")
+    try:
+        return base64.b64decode(value, validate=True).decode("utf-8", "replace")
+    except (binascii.Error, ValueError) as exc:
+        raise BadItem(f"{field} is not valid base64") from exc
+
+
+def parse_item(item: Any) -> tuple[str, str, str, str, int | None]:
+    """Validate one batch item: (url, raw request, raw response, method, status)."""
+    if not isinstance(item, dict):
+        raise BadItem("each item must be an object")
+    url = item.get("url")
+    if not isinstance(url, str) or not url.lower().startswith(("http://", "https://")):
+        raise BadItem("item url must be an http(s) URL")
+    request = _b64(item.get("request"), "request")
+    if not request:
+        raise BadItem("item request is required")
+    method = item.get("method") or ""
+    status = item.get("status")
+    if not isinstance(method, str):
+        raise BadItem("item method must be a string")
+    if status is not None and not isinstance(status, int):
+        raise BadItem("item status must be an integer")
+    return url, request, _b64(item.get("response"), "response"), method, status
+
+
+@dataclass
+class Stats:
+    batches: int = 0
+    received: int = 0
+    added: int = 0
+    duplicates: int = 0
+    out_of_scope: int = 0
+    rejected: int = 0
+
+
+class BridgeServer(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(
+        self,
+        ws: Workspace,
+        *,
+        token: str,
+        host: str = "127.0.0.1",
+        port: int = DEFAULT_PORT,
+        max_body: int = MAX_BODY,
+        max_items: int = MAX_ITEMS,
+    ) -> None:
+        try:
+            loopback = ipaddress.ip_address(host).is_loopback
+        except ValueError as exc:
+            raise BridgeError(f"bind address must be an IP, got {host!r}") from exc
+        if not loopback:
+            raise BridgeError(f"refusing to bind {host}: the bridge listens on loopback only")
+        if len(token) < 16:
+            raise BridgeError("bridge token is too short")
+        self.ws = ws
+        self.token = token
+        self.max_body = max_body
+        self.max_items = max_items
+        self.stats = Stats()
+        self._lock = threading.Lock()
+        super().__init__((host, port), BridgeHandler)
+
+    @property
+    def port(self) -> int:
+        return int(self.server_address[1])
+
+    @property
+    def url(self) -> str:
+        host = str(self.server_address[0])
+        shown = f"[{host}]" if ":" in host else host
+        return f"http://{shown}:{self.port}"
+
+    def allowed_hosts(self) -> set[str]:
+        return {f"{h}:{self.port}" for h in ("127.0.0.1", "localhost", "[::1]")}
+
+    def ingest(self, items: list[Any]) -> tuple[ImportResult, list[str]]:
+        exchanges = []
+        errors: list[str] = []
+        for i, item in enumerate(items):
+            try:
+                url, req, resp, method, status = parse_item(item)
+            except BadItem as exc:
+                errors.append(f"item {i}: {exc}")
+                continue
+            exchanges.append(
+                exchange_from_raw(SOURCE, url, req, resp, method=method, status=status)
+            )
+        # One writer at a time: the store rewrites its files on every import.
+        with self._lock:
+            result = import_exchanges(self.ws, exchanges)
+            st = self.stats
+            st.batches += 1
+            st.received += len(items)
+            st.added += result.added
+            st.duplicates += result.duplicates
+            st.out_of_scope += result.out_of_scope
+            st.rejected += len(errors)
+        return result, errors
+
+
+class BridgeHandler(BaseHTTPRequestHandler):
+    server: BridgeServer
+    server_version = "HuntKitBridge/1"
+    sys_version = ""
+
+    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+        log.debug("bridge %s - " + format, self.client_address[0], *args)
+
+    def _send(self, code: int, body: dict[str, Any], *, close: bool = False) -> None:
+        data = json.dumps(body).encode()
+        self.send_response(code)
+        if close:
+            self.close_connection = True
+            self.send_header("Connection", "close")
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _guard(self) -> bool:
+        """Run the checks every request must pass; answer and return False if one fails."""
+        if self.headers.get("Host", "").lower() not in self.server.allowed_hosts():
+            self._send(421, {"error": "unexpected Host header"}, close=True)
+            return False
+        if self.headers.get("Origin") is not None:
+            self._send(403, {"error": "browser requests are not accepted"}, close=True)
+            return False
+        auth = self.headers.get("Authorization", "")
+        scheme, _, token = auth.partition(" ")
+        if scheme.lower() != "bearer" or not hmac.compare_digest(
+            token.strip().encode(), self.server.token.encode()
+        ):
+            self._send(401, {"error": "missing or wrong bridge token"}, close=True)
+            return False
+        return True
+
+    def do_GET(self) -> None:  # noqa: N802 - http.server naming
+        if not self._guard():
+            return
+        if self.path != f"{API}/session":
+            self._send(404, {"error": "not found"})
+            return
+        srv = self.server
+        self._send(
+            200,
+            {
+                "program": srv.ws.program,
+                "scope": srv.ws.scope_in,
+                "max_body": srv.max_body,
+                "max_items": srv.max_items,
+                "stats": asdict(srv.stats),
+            },
+        )
+
+    def do_POST(self) -> None:  # noqa: N802 - http.server naming
+        if not self._guard():
+            return
+        try:
+            length = int(self.headers.get("Content-Length", ""))
+        except ValueError:
+            self._send(411, {"error": "Content-Length required"}, close=True)
+            return
+        if length < 0 or length > self.server.max_body:
+            self._send(413, {"error": f"body over {self.server.max_body} bytes"}, close=True)
+            return
+        # Read the body before any other answer, so the client is never cut off
+        # mid-upload (Windows resets connections that close with unread data).
+        raw = self.rfile.read(length)
+        if self.path != f"{API}/exchanges":
+            self._send(404, {"error": "not found"})
+            return
+        if "application/json" not in self.headers.get("Content-Type", "").lower():
+            self._send(415, {"error": "send application/json"})
+            return
+        try:
+            doc = json.loads(raw)
+        except ValueError:
+            self._send(400, {"error": "body is not JSON"})
+            return
+        items = doc.get("items") if isinstance(doc, dict) else None
+        if not isinstance(items, list):
+            self._send(400, {"error": 'expected {"items": [...]}'})
+            return
+        if len(items) > self.server.max_items:
+            self._send(413, {"error": f"batch over {self.server.max_items} items"})
+            return
+        result, errors = self.server.ingest(items)
+        self._send(
+            200,
+            {
+                "received": len(items),
+                "added": result.added,
+                "duplicates": result.duplicates,
+                "out_of_scope": result.out_of_scope,
+                "rejected": len(errors),
+                "errors": errors[:20],
+                "endpoints": result.endpoints,
+            },
+        )

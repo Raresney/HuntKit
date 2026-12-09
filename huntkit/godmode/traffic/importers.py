@@ -55,6 +55,42 @@ def read_export(path: Path) -> str:
     return path.read_text(encoding="utf-8", errors="replace")
 
 
+def exchange_from_raw(
+    source: str,
+    url: str,
+    raw_request: str,
+    raw_response: str = "",
+    *,
+    method: str = "",
+    status: int | None = None,
+    mime: str = "",
+    response_length: int | None = None,
+) -> Exchange:
+    """Build a redacted exchange from raw HTTP messages (Burp XML, the live bridge).
+
+    The method falls back to the request line, and ``status`` is used only when
+    the raw response has no status line.
+    """
+    line, req_headers, req_body = split_raw(raw_request)
+    resp_headers: Headers = []
+    resp_body = ""
+    if raw_response:
+        resp_line, resp_headers, resp_body = split_raw(raw_response)
+        status = status_from_line(resp_line) or status
+    return build_exchange(
+        source=source,
+        method=(method or line.split(" ")[0] or "GET").strip(),
+        url=url,
+        request_headers=req_headers,
+        request_body=req_body,
+        status=status,
+        response_headers=resp_headers,
+        response_body=resp_body,
+        mime=mime,
+        response_length=response_length,
+    )
+
+
 def parse_burp(data: str) -> list[Exchange]:
     if "<!ENTITY" in data.upper():
         raise TrafficImportError("refusing Burp XML that declares entities")
@@ -70,32 +106,20 @@ def parse_burp(data: str) -> list[Exchange]:
         if not url or req_el is None:
             continue
         raw_req = _decode(req_el.text or "", req_el.get("base64") == "true")
-        line, req_headers, req_body = split_raw(raw_req)
-        method = (item.findtext("method") or line.split(" ")[0] or "GET").strip()
-
         resp_el = item.find("response")
-        status: int | None = None
-        resp_headers: Headers = []
-        resp_body = ""
+        raw_resp = ""
         if resp_el is not None and resp_el.text:
             raw_resp = _decode(resp_el.text, resp_el.get("base64") == "true")
-            resp_line, resp_headers, resp_body = split_raw(raw_resp)
-            status = status_from_line(resp_line)
         status_text = (item.findtext("status") or "").strip()
-        if status is None and status_text.isdigit():
-            status = int(status_text)
         length_text = (item.findtext("responselength") or "").strip()
-
         out.append(
-            build_exchange(
-                source=BURP,
-                method=method,
-                url=url,
-                request_headers=req_headers,
-                request_body=req_body,
-                status=status,
-                response_headers=resp_headers,
-                response_body=resp_body,
+            exchange_from_raw(
+                BURP,
+                url,
+                raw_req,
+                raw_resp,
+                method=(item.findtext("method") or "").strip(),
+                status=int(status_text) if status_text.isdigit() else None,
                 mime=(item.findtext("mimetype") or "").strip(),
                 response_length=int(length_text) if length_text.isdigit() else None,
             )

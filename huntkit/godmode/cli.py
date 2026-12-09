@@ -6,6 +6,7 @@ import typer
 
 from ..core.workspace import default_base
 from ..utils import terminal as term
+from .bridge.cli import bridge_app
 from .doctor import CheckState, has_failures, run_checks
 from .edition import edition_info
 from .features import FEATURES, available_features
@@ -17,6 +18,7 @@ godmode_app = typer.Typer(
     help="God Mode edition: status, feature catalog, and readiness checks.",
 )
 godmode_app.add_typer(license_app, name="license")
+godmode_app.add_typer(bridge_app, name="bridge")
 godmode_app.add_typer(traffic_app, name="traffic")
 
 _STATE_STYLE = {

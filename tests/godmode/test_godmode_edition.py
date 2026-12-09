@@ -80,7 +80,12 @@ def test_catalog_is_in_milestone_order():
 
 def test_only_the_skeleton_is_available_in_g0():
     # status must never claim a feature that is not built
-    assert [f.id for f in available_features()] == ["godmode_core", "http_intel", "licensing"]
+    assert [f.id for f in available_features()] == [
+        "godmode_core",
+        "http_intel",
+        "licensing",
+        "burp_bridge",
+    ]
     core = get_feature("godmode_core")
     assert core is not None and core.available
     assert core.status is FeatureStatus.AVAILABLE
