@@ -57,6 +57,17 @@ app.add_typer(config_app, name="config")
 app.add_typer(plugins_app, name="plugins")
 app.add_typer(workspace_app, name="workspace")
 
+# God Mode edition hook (private build only). A Standard build has no
+# huntkit.godmode package, so only that exact absence is tolerated; any other
+# import error inside God Mode is a real bug and must surface.
+try:
+    from ..godmode.cli import godmode_app
+except ModuleNotFoundError as exc:  # pragma: no cover - Standard build
+    if exc.name != "huntkit.godmode":
+        raise
+else:
+    app.add_typer(godmode_app, name="godmode")
+
 
 def _version_cb(value: bool) -> None:
     if value:
