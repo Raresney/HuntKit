@@ -9,21 +9,24 @@
 [![GHCR](https://img.shields.io/badge/ghcr.io-huntkit-2496ED?logo=docker&logoColor=white)](https://github.com/Raresney/HuntKit/pkgs/container/huntkit)
 ![Release](https://img.shields.io/badge/release-v0.4.0-blue)
 
-**Local-first bug-bounty recon, methodology & workflow framework for _authorised_ testing.**
+Local-first bug-bounty recon, methodology and workflow framework for _authorised_ testing.
+
+This is the private God Mode build. It carries the public Standard core plus the
+edition code in `huntkit/godmode/`; run `huntkit godmode status` to see which
+God Mode features are in this build, and read
+[docs/godmode/ROADMAP.md](docs/godmode/ROADMAP.md) for the milestones.
 
 HuntKit drives the bug-bounty toolchain you already use (subfinder, httpx, naabu,
-gau, nuclei, ffuf, dalfox, and the rest) and keeps every engagement in a tidy
-per-program workspace. Then it reasons over what it found: it scores the attack
-surface, points you at the right playbooks, and writes a report you can share.
-Everything runs offline, on your machine. The only time data leaves is a
-cloud-AI call you approve first.
+gau, nuclei, ffuf, dalfox, and the rest) and keeps each engagement in its own
+workspace. It then scores the attack surface it found, points you at the
+playbooks for the likely bug classes, and writes a report you can share.
+Everything runs offline on your machine. Data leaves only through a cloud-AI
+call you approve first.
 
-> ⚠️ **Authorised testing only.** Use HuntKit against assets you own or that are
-> explicitly in scope for a bug-bounty program or signed engagement. It enforces
-> a per-program scope list and refuses recon on hosts you haven't declared in
+> ⚠️ Authorised testing only. Use HuntKit against assets you own or that are
+> explicitly in scope for a bug-bounty program or signed engagement. It keeps a
+> per-program scope list and refuses recon on hosts you haven't declared in
 > scope. You are responsible for staying within the rules.
-
----
 
 ## Demo
 
@@ -31,59 +34,51 @@ cloud-AI call you approve first.
 
 A full pass (scope guard, recon, scan, analyze, report, then continuous
 `monitor` and the live `dashboard`) against Acunetix's public, intentionally
-vulnerable test site. The step-by-step walkthrough with real output is in
-[DEMO.md](DEMO.md).
-
----
+vulnerable test site. [DEMO.md](DEMO.md) has the step-by-step walkthrough with
+real output.
 
 ## Highlights
 
-- **Parallel, resumable recon pipeline.** `subdomains → resolve → live → ports → urls`,
-  running every available tool in each wave at once, deduped on disk, with
-  stage resume and an opt-in content-addressed cache. Seed it with a domain,
-  or an IP/CIDR to scan an address range (the subdomain/DNS phase is skipped).
-- **Pluggable toolchain.** Each external tool is one file in `huntkit/plugins/`.
-  Adding a tool means dropping in a file; the pipeline wires it in by capability.
-- **Active scanning.** `scan` drives the vuln/fuzz plugins (nuclei, dalfox, and
-  so on) over the URLs recon gathered, re-checked against scope, and writes
-  findings to the workspace's `scans/` dir, where `analyze` folds them into host
-  scoring.
-- **Intelligence engine.** Turns recon output and scan findings into scored,
-  prioritised hosts and attack paths (which bug class to run, and where), from a
-  declarative signal catalog. It is pure and offline, and never touches the
-  target.
-- **Knowledge base.** Full playbooks for 9 bug classes (detection, payloads,
-  bypasses, tools, references), cross-linked from the attack paths.
-- **Reporting.** One model rendered to Markdown, a self-contained HTML page,
-  JSON, or SARIF 2.1.0 for GitHub code scanning / CI (PDF when `weasyprint` is
-  present, otherwise print-ready HTML).
-- **AI advisor (optional).** Hand the scored surface to a local Ollama model, or
-  to a cloud model (Claude/OpenAI) only after an approval prompt that shows
-  exactly what will be sent.
-- **Content scanners.** A redacting secret and JS-endpoint scanner, plus a
-  header-based CDN/WAF/cloud/tech fingerprinter.
-- **Asset-correlation enrichment.** `enrich` hashes each origin's favicon (the
-  Shodan `http.favicon.hash:` pivot) and maps every host to its ASN and BGP
-  prefix, so one asset points you at the rest of the estate to sweep.
-- **Screenshot gallery.** `shots` drives `gowitness` over the live URLs, and the
-  report embeds the captures as a grid (inlined, so the HTML stays one
-  self-contained file). Handy for scanning a large surface quickly.
-- **Diff across runs.** `diff` snapshots a program's result set and shows the
-  delta on the next sweep: new subdomains, freshly-live URLs, and above all new
-  findings, which is the thing you actually re-run a program to catch.
-- **Live dashboard.** `dashboard` paints the whole engagement on one screen
-  (priority, recon surface, top hosts, attack paths, notable exposures,
-  enrichment), and `--watch` redraws it live. Built on Rich, no extra deps.
-- **Continuous monitoring.** `monitor` re-sweeps a program, diffs the result set
-  against the last snapshot, and pings a Slack/Discord webhook the moment a new
-  finding turns up. `--interval N` loops every N minutes, so a program keeps
-  watching after you walk away.
-
----
+- The recon pipeline (`subdomains → resolve → live → ports → urls`) runs every
+  available tool in each wave in parallel, dedupes on disk, resumes by stage,
+  and has an opt-in content-addressed cache. Seed it with a domain, or with an
+  IP/CIDR to scan an address range (that skips the subdomain/DNS phase).
+- Each external tool is one file in `huntkit/plugins/`. To add a tool, drop in
+  a file; the pipeline wires it in by capability.
+- `scan` drives the vuln/fuzz plugins (nuclei, dalfox, and so on) over the URLs
+  recon gathered, re-checks them against scope, and writes findings to the
+  workspace's `scans/` dir. `analyze` folds those findings into host scoring.
+- The intelligence engine turns recon output and scan findings into scored,
+  prioritised hosts and attack paths (which bug class to run, and where), using
+  a declarative signal catalog. It runs offline and never touches the target.
+- The knowledge base has full playbooks for 9 bug classes (detection, payloads,
+  bypasses, tools, references), linked from the attack paths.
+- Reports come from one model, rendered to Markdown, a self-contained HTML
+  page, JSON, or SARIF 2.1.0 for GitHub code scanning and CI. PDF needs
+  `weasyprint`; without it you get print-ready HTML.
+- The optional AI advisor hands the scored surface to a local Ollama model, or
+  to a cloud model (Claude/OpenAI) after an approval prompt that shows exactly
+  what will be sent.
+- Two content scanners: one finds secrets and JS endpoints and redacts what it
+  prints, the other fingerprints CDN, WAF, cloud and tech from headers.
+- `enrich` hashes each origin's favicon (the Shodan `http.favicon.hash:` pivot)
+  and maps every host to its ASN and BGP prefix, so one asset leads you to the
+  rest of the estate.
+- `shots` drives `gowitness` over the live URLs, and the report embeds the
+  captures as an inlined grid, so the HTML stays a single file. It helps when
+  you need to skim a large surface.
+- `diff` snapshots a program's result set and shows the delta on the next
+  sweep: new subdomains, newly live URLs, and new findings.
+- `dashboard` shows the whole engagement on one screen (priority, recon
+  surface, top hosts, attack paths, notable exposures, enrichment), and
+  `--watch` redraws it live. It uses Rich and needs no extra deps.
+- `monitor` re-sweeps a program, diffs the result against the last snapshot,
+  and posts to a Slack/Discord webhook when a new finding turns up.
+  `--interval N` repeats the sweep every N minutes.
 
 ## Install
 
-Requires **Python 3.10+**. Runtime deps are light: `typer`, `rich`, `pyyaml`.
+Requires Python 3.10+. Runtime deps are `typer`, `rich` and `pyyaml`.
 
 ```bash
 pip install huntkit         # or: pipx install huntkit
@@ -101,12 +96,12 @@ pip install -e .            # or: pipx install .
 python -m huntkit doctor
 ```
 
-The external tools are the usual bug-bounty stack. `doctor` shows what you have;
-anything missing is reported with its install hint and that stage is skipped, so
-HuntKit still works on a fresh box.
+The external tools are the usual bug-bounty stack. `doctor` shows what you have
+and prints an install hint for anything missing. HuntKit skips the stages whose
+tools are absent, so it still runs on a fresh box.
 
-On a Debian-family box (Kali / Ubuntu), the whole toolchain plus HuntKit itself
-installs in one shot:
+On a Debian-family box (Kali, Ubuntu) one script installs the toolchain and
+HuntKit itself:
 
 ```bash
 bash scripts/install-tools.sh    # apt + go install + arjun, then huntkit in a venv
@@ -114,17 +109,17 @@ bash scripts/install-tools.sh    # apt + go install + arjun, then huntkit in a v
 
 The tools are Linux-native, so a Kali VM (or WSL) is the intended runtime.
 
-### Docker: the whole toolchain, baked
+### Docker image with the full toolchain
 
-No Linux box to set up? The image carries HuntKit and every external tool, so it
-runs anywhere Docker does. Pull the published image from GHCR:
+The image carries HuntKit and every external tool, so you can run it anywhere
+Docker runs without setting up a Linux box. Pull the published image from GHCR:
 
 ```bash
 docker pull ghcr.io/raresney/huntkit:latest
 docker run --rm ghcr.io/raresney/huntkit doctor
 ```
 
-…or build it yourself:
+Or build it yourself:
 
 ```bash
 docker build -t huntkit .
@@ -136,15 +131,15 @@ docker run --rm -v "$PWD/hk-data:/data" \
     huntkit recon acme.com -p acme
 ```
 
-Engagement data lives in the `/data` volume (`HUNTKIT_HOME`); mount a host
-directory to keep it between runs. The image never bakes in a workspace.
+Engagement data lives in the `/data` volume (`HUNTKIT_HOME`). Mount a host
+directory to keep it between runs; the image never contains a workspace.
 
-### GitHub Action: scheduled recon → Security tab
+### GitHub Action: scheduled recon into the Security tab
 
 HuntKit ships a composite Action (`action.yml`) that runs a full sweep in the
-toolchain container and writes a SARIF report. Pair it with
-`github/codeql-action/upload-sarif` and the findings land in your repo's
-**Security → Code scanning** view — scheduled recon with zero glue:
+toolchain container and writes a SARIF report. Add
+`github/codeql-action/upload-sarif` after it and the findings show up in your
+repo's Security → Code scanning view:
 
 ```yaml
 permissions:
@@ -155,7 +150,7 @@ steps:
   - uses: Raresney/HuntKit@v1
     id: hunt
     with:
-      target: example.com # domain, IP, or CIDR — authorised assets only
+      target: example.com # domain, IP, or CIDR; authorised assets only
       scope: "*.example.com" # defaults to the target
   - uses: github/codeql-action/upload-sarif@v3
     with:
@@ -165,19 +160,16 @@ steps:
 
 Inputs: `target` (required), `scope`, `program`, `scan` (run nuclei/dalfox,
 default `true`), `verify` (confirm signals with a bounded HTTP probe, default
-`true`), `image`, `output`. A sweep that finds nothing still emits a
-valid, empty SARIF, so the upload never breaks the run. A copy-paste workflow
-lives in [`examples/code-scanning.yml`](examples/code-scanning.yml).
+`true`), `image`, `output`. A sweep that finds nothing still writes a valid,
+empty SARIF, so the upload step does not fail. A copy-paste workflow is in
+[`examples/code-scanning.yml`](examples/code-scanning.yml).
 
-**Worked example.** [docs/CASE_STUDY.md](docs/CASE_STUDY.md) walks a real run
-against `scanme.nmap.org` (Nmap's public, scan-authorised host) end to end —
-recon → six scored signals → the SARIF in the Security tab — with the actual
-artifact checked in at
-[`examples/scanme.nmap.org.sarif`](examples/scanme.nmap.org.sarif). The
-[`demo-scan` workflow](.github/workflows/demo-scan.yml) reproduces it in one
-click from the Actions tab.
-
----
+[docs/CASE_STUDY.md](docs/CASE_STUDY.md) walks through a real run against
+`scanme.nmap.org` (Nmap's public host that allows scanning), from recon to six
+scored signals to the SARIF in the Security tab. The SARIF it produced is
+checked in at [`examples/scanme.nmap.org.sarif`](examples/scanme.nmap.org.sarif),
+and the [`demo-scan` workflow](.github/workflows/demo-scan.yml) reproduces the
+run from the Actions tab.
 
 ## Quick start
 
@@ -216,8 +208,6 @@ python -m huntkit monitor acme.com -p acme \
 
 With a single workspace, `-p` is inferred.
 
----
-
 ## Commands
 
 | Command                                                                                              | What it does                                                                                                                                                     |
@@ -240,11 +230,10 @@ With a single workspace, `-p` is inferred.
 | `fingerprint <file\|-> [--out]`                                                                      | Identify CDN / WAF / cloud / tech from response headers.                                                                                                         |
 | `config` · `plugins` · `workspace`                                                                   | Manage config, inspect the tool registry, list workspaces.                                                                                                       |
 | `clean -p <program>`                                                                                 | Reset stage state and/or clear the tool cache.                                                                                                                   |
+| `godmode status` · `godmode doctor`                                                                  | God Mode build only: show the edition and its features, or check this machine is ready for them.                                                                 |
 
 Bug classes: `idor`, `bac`, `xss`, `ssrf`, `sqli`, `ssti`, `subtakeover`,
 `authn`, `cors`.
-
----
 
 ## How it fits together
 
@@ -255,50 +244,45 @@ recon  ──▶  scan  ──▶  intel.analyze  ──▶  report  ──▶  
                         attack paths)            │
                               └──────▶ knowledge playbooks (huntkit playbook <id>)
 
-enrich — favicon hashes + ASN/BGP origins over the recon surface (pivot outward)
-shots  — gowitness screenshots of the live URLs, embedded in the HTML report
-secrets / fingerprint — standalone scanners over content you've gathered
-diff   — snapshot the result set and show the delta on the next sweep
-monitor — re-sweep on a schedule; diff vs. last snapshot; webhook on new findings
+enrich  : favicon hashes + ASN/BGP origins over the recon surface (pivot outward)
+shots   : gowitness screenshots of the live URLs, embedded in the HTML report
+secrets / fingerprint : standalone scanners over content you've gathered
+diff    : snapshot the result set and show the delta on the next sweep
+monitor : re-sweep on a schedule; diff vs. last snapshot; webhook on new findings
 ```
 
 The recon layer is a thin orchestrator over plugins. The analysis, knowledge,
-reporting, AI and scanner layers are pure feature packages that build on a small
-`core` (config, workspace, state, runner) and `utils`.
-
----
+reporting, AI and scanner layers are feature packages with no side effects,
+built on a small `core` (config, workspace, state, runner) and `utils`.
 
 ## Security model
 
-- **Scope guard.** Recon refuses any host not matched by the program's in-scope
-  list, and honours out-of-scope patterns.
-- **Safe subprocess.** Tools are run argv-only, never through a shell.
-- **Politeness, one knob.** `http.rate_limit` (requests/sec), `http.delay`
-  (seconds between requests) and `general.rate` (port-scan packets/sec) are a
-  single policy that HuntKit maps onto every rate-aware tool's native flags
-  (subfinder, dnsx, httpx, naabu, katana, nuclei, ffuf, dalfox). Dial a program
-  down to a gentle crawl in one place. Real programs ban noisy scanners.
-- **Redaction.** The secret scanner masks every match, so its tables and JSON
-  locate a leak without re-leaking it.
-- **Cloud-AI approval gate.** A local provider (Ollama) stays offline. A cloud
-  provider is sent nothing unless you confirm, after you are shown the exact
-  text and the destination host. That check is enforced in the advisor layer,
-  not just the CLI.
-- **Webhook egress is opt-in.** `monitor` only POSTs to a webhook you pass
-  explicitly (`--webhook`), scheme-guarded to http(s). Sending a diff to
-  Slack/Discord is egress of engagement data to a third party, so it never
-  happens by default, and the CLI names the destination host before it sends.
-- **Enrichment egress is named.** `enrich` fetches favicons from in-scope
-  targets (scheme-guarded to http/https), and its ASN lookup sends a resolved
-  in-scope IP to Team Cymru's public WHOIS. That is the one call to a non-target
-  host, and the CLI calls it out before it runs.
-- **Engagement data is gitignored.** Never commit a workspace.
-
----
+- Recon refuses any host that the program's in-scope list does not match, and
+  honours out-of-scope patterns.
+- Tools run argv-only, never through a shell.
+- `http.rate_limit` (requests/sec), `http.delay` (seconds between requests)
+  and `general.rate` (port-scan packets/sec) form one policy that HuntKit maps
+  onto the native flags of every rate-aware tool (subfinder, dnsx, httpx,
+  naabu, katana, nuclei, ffuf, dalfox), so you can slow a whole program down in
+  one place. Real programs ban noisy scanners.
+- The secret scanner masks every match, so its tables and JSON locate a leak
+  without printing it again.
+- A local AI provider (Ollama) stays offline. A cloud provider gets nothing
+  until you confirm, after HuntKit shows you the exact text and the destination
+  host. The advisor layer enforces this check, so it also holds when the CLI is
+  bypassed.
+- `monitor` only POSTs to a webhook you pass with `--webhook`, and only over
+  http(s). Sending a diff to Slack or Discord gives engagement data to a third
+  party, so it never happens by default, and the CLI names the destination host
+  before it sends.
+- `enrich` fetches favicons from in-scope targets over http/https, and its ASN
+  lookup sends a resolved in-scope IP to Team Cymru's public WHOIS. That is the
+  one call to a non-target host, and the CLI announces it before it runs.
+- Engagement data is gitignored. Never commit a workspace.
 
 ## Extending: add a row, not a branch
 
-The framework is built around declarative catalogs:
+Most extensions are a new row in a declarative catalog:
 
 | To add…                    | Drop a row in…                                                |
 | -------------------------- | ------------------------------------------------------------- |
@@ -307,8 +291,6 @@ The framework is built around declarative catalogs:
 | a bug-class playbook       | `PLAYBOOKS` in `huntkit/knowledge/playbooks.py`               |
 | a secret pattern           | `SECRET_PATTERNS` in `huntkit/secrets/patterns.py`            |
 | a CDN/WAF/tech fingerprint | `FINGERPRINT_RULES` in `huntkit/fingerprint/rules.py`         |
-
----
 
 ## Workspace layout
 
@@ -326,8 +308,6 @@ The framework is built around declarative catalogs:
 
 Override the base dir with `-w <dir>` or `$HUNTKIT_HOME`.
 
----
-
 ## Development
 
 ```bash
@@ -340,20 +320,16 @@ pytest --cov=huntkit         # tests (92% coverage, gate at 90%)
 
 CI runs lint, format-check, type-check and tests on Python 3.10 to 3.13.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, conventions, and how to open a
+[CONTRIBUTING.md](CONTRIBUTING.md) covers setup, conventions, and how to open a
 pull request.
 
----
+## Contributing and security
 
-## Contributing & security
-
-- **Contributing:** [CONTRIBUTING.md](CONTRIBUTING.md) — dev setup, the checks CI
-  runs, and the "add a row, not a branch" design convention.
-- **Reporting a vulnerability:** [SECURITY.md](SECURITY.md) — report privately,
-  not in a public issue.
-- **Community standards:** [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
-
----
+- [CONTRIBUTING.md](CONTRIBUTING.md): dev setup, the checks CI runs, and the
+  "add a row, not a branch" convention.
+- [SECURITY.md](SECURITY.md): report vulnerabilities privately, not in a public
+  issue.
+- [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md): community standards.
 
 ## Acknowledgements
 
@@ -361,13 +337,9 @@ HuntKit's AI advisor (`feat(ai): multi-provider advisor with cloud-approval gate
 was selected for the [XERJ Corpus Hub](https://hub.xerj.org) as a reference
 implementation, under this repository's MIT license with attribution.
 
----
-
 ## Changelog
 
-See [CHANGELOG.md](CHANGELOG.md). Current release: **v0.4.0**.
-
----
+See [CHANGELOG.md](CHANGELOG.md). Current release: v0.4.0.
 
 ## License
 
