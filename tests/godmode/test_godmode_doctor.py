@@ -87,10 +87,10 @@ def test_ai_unknown_provider_warns():
     assert check_ai(_config("nonexistent")).state is CheckState.WARN
 
 
-def test_license_is_reported_honestly():
+def test_missing_license_warns_without_failing():
     check = check_license()
-    assert check.state is CheckState.INFO
-    assert "G2" in check.detail
+    assert check.state is CheckState.WARN
+    assert "license activate" in check.detail
 
 
 def test_run_checks_order_and_no_failures(tmp_path):

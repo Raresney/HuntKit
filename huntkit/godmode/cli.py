@@ -9,12 +9,14 @@ from ..utils import terminal as term
 from .doctor import CheckState, has_failures, run_checks
 from .edition import edition_info
 from .features import FEATURES, available_features
+from .licensing.cli import license_app
 from .traffic.cli import traffic_app
 
 godmode_app = typer.Typer(
     no_args_is_help=True,
     help="God Mode edition: status, feature catalog, and readiness checks.",
 )
+godmode_app.add_typer(license_app, name="license")
 godmode_app.add_typer(traffic_app, name="traffic")
 
 _STATE_STYLE = {
@@ -46,9 +48,10 @@ def status() -> None:
         ],
     )
 
-    table = term.make_table("Features", ["id", "feature", "milestone", "status"])
+    table = term.make_table("Features", ["id", "feature", "milestone", "status", "tier"])
     for f in FEATURES:
-        table.add_row(f.id, f.title, f.milestone, _feature_status(f.available))
+        tier = "paid" if f.paid else "free"
+        table.add_row(f.id, f.title, f.milestone, _feature_status(f.available), tier)
     term.console.print(table)
     term.info(f"{len(available_features())}/{len(FEATURES)} God Mode features available.")
     if not info.core_ok:

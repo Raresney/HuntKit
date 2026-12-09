@@ -29,6 +29,7 @@ class Feature:
     milestone: str  # private-track milestone, see docs/godmode/ROADMAP.md
     status: FeatureStatus = FeatureStatus.PLANNED
     requires: tuple[str, ...] = ()  # prerequisite ids checked by `godmode doctor`
+    paid: bool = True  # needs a license that grants it (see licensing/)
 
     @property
     def available(self) -> bool:
@@ -42,6 +43,7 @@ FEATURES: tuple[Feature, ...] = (
         summary="Edition detection, this feature catalog, and the status and doctor commands.",
         milestone="G0",
         status=FeatureStatus.AVAILABLE,
+        paid=False,
     ),
     Feature(
         id="http_intel",
@@ -58,6 +60,8 @@ FEATURES: tuple[Feature, ...] = (
         title="Licensing",
         summary="Offline Ed25519 license verification and the license commands.",
         milestone="G2",
+        status=FeatureStatus.AVAILABLE,
+        paid=False,
     ),
     Feature(
         id="burp_bridge",

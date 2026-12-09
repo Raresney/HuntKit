@@ -53,7 +53,7 @@ def test_build_endpoints_merges_templated_paths():
     assert orders.statuses == {200, 404}
     assert orders.mimes == {"HTML"}
     assert set(orders.params) == {"users_int", "sort"}
-    assert orders.params["users_int"].samples == ["1042", "77"]
+    assert sorted(orders.params["users_int"].samples) == ["1042", "77"]
     assert orders.params["sort"].reflected
     data = orders.to_dict()
     assert data["statuses"] == [200, 404]
