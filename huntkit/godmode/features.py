@@ -51,6 +51,7 @@ FEATURES: tuple[Feature, ...] = (
             "requests, template endpoints, and analyze parameters."
         ),
         milestone="G1",
+        status=FeatureStatus.AVAILABLE,
     ),
     Feature(
         id="licensing",

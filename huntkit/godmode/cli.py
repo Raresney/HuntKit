@@ -9,11 +9,13 @@ from ..utils import terminal as term
 from .doctor import CheckState, has_failures, run_checks
 from .edition import edition_info
 from .features import FEATURES, available_features
+from .traffic.cli import traffic_app
 
 godmode_app = typer.Typer(
     no_args_is_help=True,
     help="God Mode edition: status, feature catalog, and readiness checks.",
 )
+godmode_app.add_typer(traffic_app, name="traffic")
 
 _STATE_STYLE = {
     CheckState.OK: "[ok]ok[/ok]",
