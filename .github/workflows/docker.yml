@@ -25,6 +25,8 @@ env:
 jobs:
   image:
     name: Build and push image
+    # Private God Mode repo: publishing jobs only ever run in the public repo.
+    if: github.repository == 'Raresney/HuntKit'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

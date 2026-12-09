@@ -16,6 +16,8 @@ permissions:
 jobs:
   build:
     name: Build distributions
+    # Private God Mode repo: publishing jobs only ever run in the public repo.
+    if: github.repository == 'Raresney/HuntKit'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -55,6 +57,8 @@ jobs:
   pypi:
     name: Publish to PyPI
     needs: build
+    # Private God Mode repo: publishing jobs only ever run in the public repo.
+    if: github.repository == 'Raresney/HuntKit'
     runs-on: ubuntu-latest
     # The PyPI project must register this repo+environment as a trusted
     # publisher (https://docs.pypi.org/trusted-publishers/). No token is stored.
@@ -75,6 +79,8 @@ jobs:
   github-release:
     name: GitHub release
     needs: build
+    # Private God Mode repo: publishing jobs only ever run in the public repo.
+    if: github.repository == 'Raresney/HuntKit'
     runs-on: ubuntu-latest
     permissions:
       contents: write

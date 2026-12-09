@@ -1,4 +1,4 @@
-# HuntKit - Standard Edition (God mode coming soon...)
+# HuntKit - God Mode Edition (private)
 
 [![CI](https://github.com/Raresney/HuntKit/actions/workflows/ci.yml/badge.svg)](https://github.com/Raresney/HuntKit/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
