@@ -350,10 +350,14 @@ Private track (this repo):
    check, the feature catalog (`features.py`), readiness checks (`doctor.py`),
    `huntkit godmode status|doctor`, `tests/godmode/`, and one hook in
    `app/main.py` that mounts the command group.
-2. G1, HTTP intelligence over imported traffic: Burp saved-items XML and HAR
-   import, redaction at import, normalization, endpoint templating, parameter
-   intelligence. It is offline and deterministic (R0), so it does not wait for
-   the policy engine.
+2. G1, HTTP intelligence over imported traffic. Done: `huntkit/godmode/traffic/`
+   reads Burp saved-items XML and HAR, redacts credential headers, cookies,
+   sensitive parameters and secret-catalog matches before storing anything,
+   drops hosts outside the program scope, templates endpoints
+   (`/api/users/{int}`), and flags parameters by bug class from the
+   `PARAM_RULES` catalog. Commands: `huntkit godmode traffic import|endpoints|params`.
+   Output is the same whatever order the traffic is imported in. The context
+   graph from Phase 4+5 moves to G6, where the attack graph needs it.
 3. G2, licensing 3a: offline Ed25519 verification and the `license` commands.
 
 Later private milestones follow the feature catalog: G3 Burp bridge, G4 agents,

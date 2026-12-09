@@ -1,0 +1,167 @@
+"""Read Burp "Save items" XML and HAR files into redacted exchanges.
+
+Both readers work on a file the operator exported from their own proxy. They
+never contact a host. The Burp reader refuses any document that declares an
+entity, which rules out the entity-expansion attacks the stdlib XML parser
+would otherwise be open to.
+"""
+
+from __future__ import annotations
+
+import base64
+import binascii
+import json
+import xml.etree.ElementTree as ET  # nosec B405
+from pathlib import Path
+from typing import Any
+
+from .model import Exchange
+from .parse import Headers, build_exchange, split_raw, status_from_line
+
+# Exports bigger than this are refused instead of read into memory.
+MAX_FILE = 256 * 1024 * 1024
+
+BURP = "burp"
+HAR = "har"
+FORMATS = (BURP, HAR)
+
+
+class TrafficImportError(ValueError):
+    """The file is not a readable Burp or HAR export."""
+
+
+def _decode(text: str, is_base64: bool) -> str:
+    if not is_base64:
+        return text
+    try:
+        return base64.b64decode(text, validate=False).decode("utf-8", "replace")
+    except (binascii.Error, ValueError) as exc:
+        raise TrafficImportError(f"bad base64 payload: {exc}") from exc
+
+
+def detect_format(data: str) -> str:
+    head = data.lstrip()[:512]
+    if head.startswith("<"):
+        return BURP
+    if head.startswith("{"):
+        return HAR
+    raise TrafficImportError("unrecognized format: expected Burp XML or HAR JSON")
+
+
+def read_export(path: Path) -> str:
+    size = path.stat().st_size
+    if size > MAX_FILE:
+        raise TrafficImportError(f"{path.name} is {size} bytes, over the {MAX_FILE} byte limit")
+    return path.read_text(encoding="utf-8", errors="replace")
+
+
+def parse_burp(data: str) -> list[Exchange]:
+    if "<!ENTITY" in data.upper():
+        raise TrafficImportError("refusing Burp XML that declares entities")
+    try:
+        root = ET.fromstring(data)  # nosec B314
+    except ET.ParseError as exc:
+        raise TrafficImportError(f"invalid Burp XML: {exc}") from exc
+
+    out: list[Exchange] = []
+    for item in root.iter("item"):
+        url = (item.findtext("url") or "").strip()
+        req_el = item.find("request")
+        if not url or req_el is None:
+            continue
+        raw_req = _decode(req_el.text or "", req_el.get("base64") == "true")
+        line, req_headers, req_body = split_raw(raw_req)
+        method = (item.findtext("method") or line.split(" ")[0] or "GET").strip()
+
+        resp_el = item.find("response")
+        status: int | None = None
+        resp_headers: Headers = []
+        resp_body = ""
+        if resp_el is not None and resp_el.text:
+            raw_resp = _decode(resp_el.text, resp_el.get("base64") == "true")
+            resp_line, resp_headers, resp_body = split_raw(raw_resp)
+            status = status_from_line(resp_line)
+        status_text = (item.findtext("status") or "").strip()
+        if status is None and status_text.isdigit():
+            status = int(status_text)
+        length_text = (item.findtext("responselength") or "").strip()
+
+        out.append(
+            build_exchange(
+                source=BURP,
+                method=method,
+                url=url,
+                request_headers=req_headers,
+                request_body=req_body,
+                status=status,
+                response_headers=resp_headers,
+                response_body=resp_body,
+                mime=(item.findtext("mimetype") or "").strip(),
+                response_length=int(length_text) if length_text.isdigit() else None,
+            )
+        )
+    return out
+
+
+def _har_headers(items: Any) -> Headers:
+    if not isinstance(items, list):
+        return []
+    return [
+        (str(h.get("name", "")), str(h.get("value", "")))
+        for h in items
+        if isinstance(h, dict) and h.get("name")
+    ]
+
+
+def parse_har(data: str) -> list[Exchange]:
+    try:
+        doc = json.loads(data)
+    except ValueError as exc:
+        raise TrafficImportError(f"invalid HAR JSON: {exc}") from exc
+    entries = doc.get("log", {}).get("entries") if isinstance(doc, dict) else None
+    if not isinstance(entries, list):
+        raise TrafficImportError("HAR has no log.entries list")
+
+    out: list[Exchange] = []
+    for entry in entries:
+        req = entry.get("request") if isinstance(entry, dict) else None
+        if not isinstance(req, dict) or not req.get("url"):
+            continue
+        resp = entry.get("response") or {}
+        post = req.get("postData") or {}
+        req_headers = _har_headers(req.get("headers"))
+        body = str(post.get("text") or "")
+        if post.get("mimeType") and not any(k.lower() == "content-type" for k, _ in req_headers):
+            req_headers.append(("Content-Type", str(post["mimeType"])))
+
+        content = resp.get("content") or {}
+        resp_body = _decode(str(content.get("text") or ""), content.get("encoding") == "base64")
+        status = resp.get("status")
+        size = content.get("size")
+
+        out.append(
+            build_exchange(
+                source=HAR,
+                method=str(req.get("method") or "GET"),
+                url=str(req["url"]),
+                request_headers=req_headers,
+                request_body=body,
+                status=int(status) if isinstance(status, int) and status > 0 else None,
+                response_headers=_har_headers(resp.get("headers")),
+                response_body=resp_body,
+                mime=str(content.get("mimeType") or "").split(";")[0].strip(),
+                response_length=size if isinstance(size, int) and size >= 0 else None,
+            )
+        )
+    return out
+
+
+def parse_export(data: str, fmt: str = "auto") -> list[Exchange]:
+    """Parse an export in ``fmt`` ("burp", "har", or "auto" to sniff it)."""
+    if fmt == "auto":
+        fmt = detect_format(data)
+    if fmt == BURP:
+        return parse_burp(data)
+    if fmt == HAR:
+        return parse_har(data)
+    raise TrafficImportError(f"unknown format {fmt!r}; use one of: auto, {', '.join(FORMATS)}")
