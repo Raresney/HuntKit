@@ -30,6 +30,7 @@ from ..intel import analyze as run_analyze
 from ..knowledge import Playbook, all_playbooks, get_playbook
 from ..monitor import NOTIFY_CHANGES, NOTIFY_FINDINGS, MonitorResult, run_monitor
 from ..pipeline import RECON_STAGES, ReconSummary, run_recon
+from ..policy import ActionRequest
 from ..report import FORMATS, normalise_format
 from ..report import build as report_build
 from ..report import write as report_write
@@ -192,6 +193,25 @@ def _render_event(event: dict) -> None:
             term.info(f"  {event['stage']}: +{event['new']} new, {event['total']} total")
 
 
+def _authorize_seed(ws: Workspace, action: str, seed: str, kind: str) -> None:
+    """Ask the policy gateway whether a recon seed may run; exit 2 if not.
+
+    An IP seed is checked as a one-address network, so it gets the same rules
+    as a CIDR seed: it must sit inside an in-scope network and overlap no
+    excluded one.
+    """
+    target = str(ipaddress.ip_network(seed, strict=False)) if kind == "ip" else seed
+    decision = ws.gateway().check(ActionRequest("cli", action, target))
+    if decision.allowed:
+        return
+    if decision.reason == "out of scope":
+        term.error(f"{seed} is out of scope for '{ws.program}'.")
+        term.info(f"add it:  huntkit init {ws.program} -s {seed}")
+    else:  # pragma: no cover - seed actions are R1, so only scope can refuse
+        term.error(f"{seed}: refused by policy ({decision.reason}).")
+    raise typer.Exit(2)
+
+
 @app.command()
 def recon(
     ctx: typer.Context,
@@ -243,17 +263,12 @@ def recon(
     program = program or _pick_program(app_ctx, default=domain)
     ws = Workspace.open(program, config=app_ctx.config, base=app_ctx.base)
 
-    if ws.has_scope():
-        in_scope = ws.network_in_scope(domain) if kind != "domain" else ws.in_scope(domain)
-        if not in_scope:
-            term.error(f"{domain} is out of scope for '{program}'.")
-            term.info(f"add it:  huntkit init {program} -s {domain}")
-            raise typer.Exit(2)
-    else:
+    if not ws.has_scope():
         # bound an un-scoped run to the seed itself, and say so
         seed_scope = domain if kind != "domain" else f"*.{domain}"
         ws.set_scope([seed_scope], [])
         term.warn(f"no scope set — limiting to {seed_scope}. Refine with `huntkit init`.")
+    _authorize_seed(ws, "recon.seed", domain, kind)
 
     if kind == "cidr":
         size = ipaddress.ip_network(domain, strict=False).num_addresses
@@ -1155,14 +1170,10 @@ def monitor(
     ws = Workspace.open(program, config=app_ctx.config, base=app_ctx.base)
 
     # monitor re-runs recon, so honour scope exactly as `recon` does.
-    if ws.has_scope():
-        if not ws.in_scope(domain):
-            term.error(f"{domain} is out of scope for '{program}'.")
-            term.info(f"add it:  huntkit init {program} -s {domain}")
-            raise typer.Exit(2)
-    else:
+    if not ws.has_scope():
         ws.set_scope([f"*.{domain}"], [])
         term.warn(f"no scope set — limiting to *.{domain}. Refine with `huntkit init`.")
+    _authorize_seed(ws, "monitor.seed", domain, "domain")
 
     def _recon() -> ReconSummary:
         return run_recon(
