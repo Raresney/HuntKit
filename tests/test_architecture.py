@@ -51,6 +51,11 @@ ALLOWED: dict[str, str] = {
         "as an egress action)"
     ),
     "notify/webhook.py": "operator-configured webhook, never a program target",
+    # God Mode (private repo only)
+    "godmode/bridge/server.py": (
+        "loopback-only listener for the Burp extension; it receives traffic Burp "
+        "already captured and sends nothing to a target"
+    ),
 }
 
 

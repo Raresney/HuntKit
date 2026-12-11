@@ -386,6 +386,11 @@ Public track (`HuntKit`), merged into Pro as each piece lands:
 2. Phase 1: split `app/main.py` into `app/commands/`, then `editions/` and entry
    points.
 3. Phase 2: `policy/` with scope and audit first, then the gateway, then the
-   seven call sites migrated one at a time, then the architecture test. Agents
-   (G4) and the Burp bridge actions wait for this.
+   seven call sites migrated one at a time, then the architecture test. Done in
+   HuntKit #40 to #43 and merged into Pro. Still open: the advisor approval as a
+   gateway egress action, the engagement file with permission and rate-limit
+   checks, and a way for God Mode to register its own actions so
+   `traffic/store.py` can use the gateway instead of `ws.in_scope`. The bridge
+   server is on the Pro copy of the architecture allowlist. G4 agents and the
+   Burp bridge actions can now build on the gateway.
 4. Milestone B on the gateway.
