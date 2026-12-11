@@ -52,6 +52,11 @@ def test_shot_targets_scope_filtered(tmp_path):
     assert "https://api.example.com" in targets
     assert "https://blog.example.com/y" in targets
     assert all("evil.com" not in t for t in targets)
+    decisions = {
+        (e["action"], e["target"]): e["allowed"]
+        for e in ws.gateway().audit.entries()  # type: ignore[union-attr]
+    }
+    assert decisions[("shots.capture", "evil.com")] is False
 
 
 # --- run_shots ------------------------------------------------------------

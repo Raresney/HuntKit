@@ -120,6 +120,12 @@ def test_scan_scope_filters_out_of_scope_urls(tmp_path):
     assert "https://evil.com/x" not in targets
     assert "https://api.example.com" in targets
     assert "https://blog.example.com/y" in targets
+    decisions = {
+        (e["action"], e["target"]): e["allowed"]
+        for e in ws.gateway().audit.entries()  # type: ignore[union-attr]
+    }
+    assert decisions[("scan.target", "evil.com")] is False
+    assert decisions[("scan.target", "api.example.com")] is True
 
 
 def test_scan_no_targets_marks_skipped(tmp_path):

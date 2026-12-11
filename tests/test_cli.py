@@ -199,3 +199,39 @@ def test_no_verify_flag_skips_verification(home, monkeypatch):
     result = runner.invoke(app, ["recon", "example.com", "-p", "acme", "-s", "subs", "--no-verify"])
     assert result.exit_code == 0
     assert calls == []
+
+
+def _audit(home, program):
+    import json
+
+    path = home / program / "audit.jsonl"
+    return [json.loads(line) for line in path.read_text().splitlines()]
+
+
+def test_recon_seed_decision_is_audited(home):
+    runner.invoke(app, ["init", "net", "-s", "10.0.0.0/24"])
+    assert runner.invoke(app, ["recon", "192.168.0.0/24", "-p", "net"]).exit_code == 2
+    (entry,) = _audit(home, "net")
+    assert (entry["action"], entry["target"], entry["allowed"]) == (
+        "recon.seed",
+        "192.168.0.0/24",
+        False,
+    )
+    assert entry["reason"] == "out of scope" and entry["actor"] == "cli"
+
+
+def test_recon_ip_seed_is_checked_as_a_network(home):
+    runner.invoke(app, ["init", "net", "-s", "10.0.0.0/24", "-x", "10.0.0.9"])
+    blocked = runner.invoke(app, ["recon", "10.0.0.9", "-p", "net"])
+    assert blocked.exit_code == 2
+    assert "add it:" in blocked.stdout
+    entries = _audit(home, "net")
+    assert entries[-1]["target"] == "10.0.0.9/32"
+
+
+def test_monitor_refuses_out_of_scope_seed(home):
+    runner.invoke(app, ["init", "acme", "-s", "*.example.com"])
+    result = runner.invoke(app, ["monitor", "other.org", "-p", "acme"])
+    assert result.exit_code == 2
+    (entry,) = _audit(home, "acme")
+    assert (entry["action"], entry["allowed"]) == ("monitor.seed", False)

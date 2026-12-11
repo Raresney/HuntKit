@@ -80,12 +80,13 @@ def _host_of(url: str) -> Optional[str]:
 
 def enrich_origins(ws: Workspace) -> list[str]:
     """One representative URL per in-scope origin (scheme + netloc), deduped."""
+    allowed = ws.gateway().authorizer("enrich", "enrich.probe")
     seen: dict[str, str] = {}
     for rel in URL_FILES:
         for url in ws.read_lines(rel):
             parsed = urlparse(url if "://" in url else f"http://{url}")
             host = parsed.hostname
-            if not host or not ws.in_scope(host):
+            if not host or not allowed(host):
                 continue
             origin = f"{parsed.scheme}://{parsed.netloc}"
             seen.setdefault(origin, origin)
@@ -94,11 +95,12 @@ def enrich_origins(ws: Workspace) -> list[str]:
 
 def enrich_hosts(ws: Workspace) -> list[str]:
     """Unique in-scope hostnames across the recon result files."""
+    allowed = ws.gateway().authorizer("enrich", "enrich.lookup")
     seen: dict[str, None] = {}
     for rel in HOST_FILES:
         for line in ws.read_lines(rel):
             host = _host_of(line)
-            if host and ws.in_scope(host):
+            if host and allowed(host):
                 seen[host] = None
     return sorted(seen)
 
