@@ -18,6 +18,11 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The `recon` and `monitor` seed checks go through the gateway (`recon.seed`,
   `monitor.seed`) and are recorded in `audit.jsonl`. An IP seed is checked as a
   one-address network, the same rule `recon` used before.
+- The last four scope checks go through the gateway too: the recon output
+  filter (`recon.store`, R0, only dropped hosts are audited), scan targets
+  (`scan.target`), enrich (`enrich.probe`, `enrich.lookup`), and screenshots
+  (`shots.capture`). Each distinct host is decided once per run, so the audit
+  log gets one line per host, not one per URL.
 - Active verification: a new `verify` phase probes each path/panel signal with a
   bounded, scope-guarded HTTP request and marks it confirmed, dead, or
   unverified. It runs by default after recon (disable with `--no-verify` or the

@@ -287,3 +287,16 @@ def test_ip_seed_skips_passive_url_plugins(tmp_path):
     run_recon(ws, cfg, "10.0.0.5", runner=CommandRunner(cfg), registry=reg)
     # gau walks a seed domain; an IP seed must not invoke it
     assert _RecordingGau.calls == 0
+
+
+def test_scope_filter_audits_dropped_hosts_only(tmp_path):
+    ws = _ws(tmp_path)  # scope: *.example.com
+    pipe = Pipeline(ws, Config())
+    assert pipe._scope_filter("subs", ["a.example.com", "evil.org", "evil.org"]) == [
+        "a.example.com"
+    ]
+    assert pipe._scope_filter("urls", ["http:///nohost"]) == []
+    entries = ws.gateway().audit.entries()  # type: ignore[union-attr]
+    assert [(e["action"], e["target"], e["allowed"]) for e in entries] == [
+        ("recon.store", "evil.org", False)
+    ]

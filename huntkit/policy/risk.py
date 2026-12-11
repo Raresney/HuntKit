@@ -18,8 +18,13 @@ class Risk(IntEnum):
 
 
 ACTION_RISK: dict[str, Risk] = {
+    "enrich.lookup": Risk.R1,
+    "enrich.probe": Risk.R1,
     "monitor.seed": Risk.R1,
     "recon.seed": Risk.R1,
+    "recon.store": Risk.R0,
+    "scan.target": Risk.R1,
+    "shots.capture": Risk.R1,
     "verify.probe": Risk.R1,
 }
 

@@ -288,18 +288,22 @@ class Pipeline:
         subdomain set, so they pass through — defence in depth so a noisy
         source can never write an out-of-scope host to disk or the reports.
         """
+        if stage not in ("subs", "urls"):
+            return items
+        # Storing results is offline (R0) and the kept set is already on disk,
+        # so only the hosts that get dropped are written to the audit log.
+        allowed = self.ws.gateway().authorizer("recon", "recon.store", audit_allowed=False)
         if stage == "subs":
-            return self.ws.filter_scope(items)
-        if stage == "urls":
-            return [u for u in items if self._url_in_scope(u)]
-        return items
+            return [h for h in items if allowed(h)]
+        return [u for u in items if self._url_in_scope(u, allowed)]
 
-    def _url_in_scope(self, url: str) -> bool:
+    @staticmethod
+    def _url_in_scope(url: str, allowed: Callable[[str], bool]) -> bool:
         parsed = urlparse(url if "://" in url else f"//{url}", scheme="http")
         host = parsed.hostname
         if not host:
             return False
-        return self.ws.in_scope(host)
+        return allowed(host)
 
 
 def run_recon(

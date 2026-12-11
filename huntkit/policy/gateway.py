@@ -15,6 +15,7 @@ goes to the audit log.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -60,18 +61,34 @@ class Gateway:
 
     def check(self, request: ActionRequest) -> PolicyDecision:
         decision = self._decide(request)
-        self._log(
-            "decision",
-            request,
-            allowed=decision.allowed,
-            reason=decision.reason,
-            risk=None if decision.risk is None else decision.risk.name,
-            approval_id=decision.approval_id,
-        )
+        self._log_decision(request, decision)
         return decision
 
     def allows(self, request: ActionRequest) -> bool:
         return self.check(request).allowed
+
+    def authorizer(
+        self, actor: str, action: str, *, audit_allowed: bool = True
+    ) -> Callable[[str], bool]:
+        """A per-target check for bulk target selection.
+
+        Each distinct target is decided once and the answer is reused, so a
+        host behind a thousand URLs costs one decision and one audit line.
+        With ``audit_allowed=False`` only refusals reach the audit log; that
+        is for offline steps whose allowed results are already on disk.
+        """
+        cache: dict[str, bool] = {}
+
+        def check(target: str) -> bool:
+            if target not in cache:
+                request = ActionRequest(actor, action, target)
+                decision = self._decide(request)
+                if audit_allowed or not decision.allowed:
+                    self._log_decision(request, decision)
+                cache[target] = decision.allowed
+            return cache[target]
+
+        return check
 
     def report(self, request: ActionRequest, outcome: str, evidence_id: str | None = None) -> None:
         """Record what happened after an allowed action ran."""
@@ -93,6 +110,16 @@ class Gateway:
                 return PolicyDecision(False, "needs approval", risk)
             return PolicyDecision(True, "approved", risk, approval.id)
         return PolicyDecision(True, "allowed", risk)
+
+    def _log_decision(self, request: ActionRequest, decision: PolicyDecision) -> None:
+        self._log(
+            "decision",
+            request,
+            allowed=decision.allowed,
+            reason=decision.reason,
+            risk=None if decision.risk is None else decision.risk.name,
+            approval_id=decision.approval_id,
+        )
 
     def _log(self, kind: str, request: ActionRequest, **fields: Any) -> None:
         if self.audit is None:
