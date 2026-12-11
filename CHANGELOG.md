@@ -23,6 +23,13 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (`scan.target`), enrich (`enrich.probe`, `enrich.lookup`), and screenshots
   (`shots.capture`). Each distinct host is decided once per run, so the audit
   log gets one line per host, not one per URL.
+- Architecture test (`tests/test_architecture.py`). It parses every module in
+  `huntkit/` and fails when one imports a network or process module
+  (`subprocess`, `socket`, `urllib.request`, `http.client` and similar) or
+  calls `os.system`, `os.popen`, `os.exec*` or `os.spawn*`, unless the module
+  is on a short allowlist that says where its targets are cleared. Six modules
+  are on it today. An entry that no longer uses any of these also fails, so
+  the list cannot go stale.
 - Active verification: a new `verify` phase probes each path/panel signal with a
   bounded, scope-guarded HTTP request and marks it confirmed, dead, or
   unverified. It runs by default after recon (disable with `--no-verify` or the
