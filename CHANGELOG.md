@@ -8,6 +8,28 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Policy layer (`huntkit/policy/`). Scope matching moved out of the workspace
+  into `policy/scope.py`; `Workspace.in_scope` and `network_in_scope` delegate
+  to it and behave as before. A new action gateway checks scope, then the
+  action's fixed risk level (R0 to R3), then an approval for R2 actions, and
+  writes each decision and outcome to `<workspace>/audit.jsonl`. Approvals bind
+  to one action, target, and parameter set and expire. The `verify` phase is
+  the first caller: every host is cleared by the gateway before it is probed.
+- The `recon` and `monitor` seed checks go through the gateway (`recon.seed`,
+  `monitor.seed`) and are recorded in `audit.jsonl`. An IP seed is checked as a
+  one-address network, the same rule `recon` used before.
+- The last four scope checks go through the gateway too: the recon output
+  filter (`recon.store`, R0, only dropped hosts are audited), scan targets
+  (`scan.target`), enrich (`enrich.probe`, `enrich.lookup`), and screenshots
+  (`shots.capture`). Each distinct host is decided once per run, so the audit
+  log gets one line per host, not one per URL.
+- Architecture test (`tests/test_architecture.py`). It parses every module in
+  `huntkit/` and fails when one imports a network or process module
+  (`subprocess`, `socket`, `urllib.request`, `http.client` and similar) or
+  calls `os.system`, `os.popen`, `os.exec*` or `os.spawn*`, unless the module
+  is on a short allowlist that says where its targets are cleared. Six modules
+  are on it today. An entry that no longer uses any of these also fails, so
+  the list cannot go stale.
 - Active verification: a new `verify` phase probes each path/panel signal with a
   bounded, scope-guarded HTTP request and marks it confirmed, dead, or
   unverified. It runs by default after recon (disable with `--no-verify` or the

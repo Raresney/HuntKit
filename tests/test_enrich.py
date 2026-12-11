@@ -151,6 +151,11 @@ class TestTargets:
         origins = enrich_origins(ws)
         assert origins == ["http://blog.example.com", "https://api.example.com"]
         assert all("evil.com" not in o for o in origins)
+        decisions = {
+            (e["action"], e["target"]): e["allowed"]
+            for e in ws.gateway().audit.entries()  # type: ignore[union-attr]
+        }
+        assert decisions[("enrich.probe", "evil.com")] is False
 
     def test_hosts_union_scope_filtered(self, tmp_path):
         ws = _ws(
@@ -160,6 +165,12 @@ class TestTargets:
         )
         hosts = enrich_hosts(ws)
         assert hosts == ["api.example.com", "db.example.com"]
+        decisions = {
+            (e["action"], e["target"]): e["allowed"]
+            for e in ws.gateway().audit.entries()  # type: ignore[union-attr]
+        }
+        assert decisions[("enrich.lookup", "evil.com")] is False
+        assert decisions[("enrich.lookup", "db.example.com")] is True
 
 
 class TestRunEnrich:
