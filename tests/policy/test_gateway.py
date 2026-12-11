@@ -109,3 +109,25 @@ def test_risk_table_lookup():
     assert risk_for("verify.probe") is Risk.R1
     with pytest.raises(UnknownAction):
         risk_for("nope")
+
+
+def test_authorizer_decides_each_target_once(tmp_path):
+    gw = _gw(tmp_path)
+    allowed = gw.authorizer("scan", "probe")
+    assert [allowed(h) for h in ("a.example.com", "a.example.com", "evil.org")] == [
+        True,
+        True,
+        False,
+    ]
+    entries = AuditLog(tmp_path / "audit.jsonl").entries()
+    assert [(e["target"], e["allowed"]) for e in entries] == [
+        ("a.example.com", True),
+        ("evil.org", False),
+    ]
+
+
+def test_authorizer_can_audit_refusals_only(tmp_path):
+    allowed = _gw(tmp_path).authorizer("recon", "probe", audit_allowed=False)
+    assert allowed("a.example.com") and not allowed("evil.org")
+    (entry,) = AuditLog(tmp_path / "audit.jsonl").entries()
+    assert entry["target"] == "evil.org"

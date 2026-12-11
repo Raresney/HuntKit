@@ -70,11 +70,12 @@ class ShotSummary:
 
 def shot_targets(ws: Workspace) -> list[str]:
     """Candidate URLs from the workspace, deduped and scope-checked."""
+    allowed = ws.gateway().authorizer("shots", "shots.capture")
     seen: dict[str, None] = {}
     for rel in TARGET_FILES:
         for url in ws.read_lines(rel):
             host = _host_of(url)
-            if host and ws.in_scope(host):
+            if host and allowed(host):
                 seen[url] = None
     return sorted(seen)
 

@@ -97,11 +97,12 @@ def scan_targets(ws: Workspace) -> list[str]:
     set the workspace treats everything as in scope, but recon always sets at
     least ``*.<seed>`` — so the active phase stays bounded either way.
     """
+    allowed = ws.gateway().authorizer("scan", "scan.target")
     seen: dict[str, None] = {}
     for rel in TARGET_FILES:
         for url in ws.read_lines(rel):
             host = _host_of(url)
-            if host and ws.in_scope(host):
+            if host and allowed(host):
                 seen[url] = None
     return sorted(seen)
 
