@@ -35,6 +35,13 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (`traffic.store`). Registering an action again at the same level does
   nothing; any other level raises `ValueError`, so an add-on cannot change a
   level that core or another add-on already set.
+- The `advise` approval gate runs through the policy gateway. A cloud send is
+  `ai.cloud_send` (R2): the confirmation prompt grants an approval bound to the
+  provider, model and a SHA-256 of the exact text, and the approval is revoked
+  right after the send. A local send is `ai.local_send` (R0). Both are recorded
+  in `audit.jsonl` with the outcome (`sent` or `error`). Neither action has a
+  program target, so the gateway skips the scope check for them; actions
+  registered with `register_action(..., scoped=False)` behave the same way.
 - Active verification: a new `verify` phase probes each path/panel signal with a
   bounded, scope-guarded HTTP request and marks it confirmed, dead, or
   unverified. It runs by default after recon (disable with `--no-verify` or the

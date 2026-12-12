@@ -5,7 +5,7 @@ from __future__ import annotations
 from .approvals import Approval, ApprovalStore
 from .audit import AuditLog
 from .gateway import ActionRequest, Gateway, PolicyDecision
-from .risk import ACTION_RISK, Risk, UnknownAction, register_action, risk_for
+from .risk import ACTION_RISK, UNSCOPED, Risk, UnknownAction, is_scoped, register_action, risk_for
 from .scope import Scope
 
 __all__ = [
@@ -18,7 +18,9 @@ __all__ = [
     "PolicyDecision",
     "Risk",
     "Scope",
+    "UNSCOPED",
     "UnknownAction",
+    "is_scoped",
     "register_action",
     "risk_for",
 ]

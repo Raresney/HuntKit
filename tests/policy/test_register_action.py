@@ -4,15 +4,42 @@ from __future__ import annotations
 
 import pytest
 
-from huntkit.policy import ACTION_RISK, ActionRequest, Gateway, Risk, Scope, register_action
+from huntkit.policy import (
+    ACTION_RISK,
+    UNSCOPED,
+    ActionRequest,
+    Gateway,
+    Risk,
+    Scope,
+    is_scoped,
+    register_action,
+)
 
 
 @pytest.fixture(autouse=True)
 def _restore_table():
-    saved = dict(ACTION_RISK)
+    saved, saved_unscoped = dict(ACTION_RISK), set(UNSCOPED)
     yield
     ACTION_RISK.clear()
     ACTION_RISK.update(saved)
+    UNSCOPED.clear()
+    UNSCOPED.update(saved_unscoped)
+
+
+def test_unscoped_action_skips_scope_only():
+    register_action("example.egress", Risk.R1, scoped=False)
+    assert not is_scoped("example.egress")
+    gw = Gateway(Scope.of(["*.acme.com"], []))
+    assert gw.allows(ActionRequest("t", "example.egress", "llm.vendor.example"))
+    register_action("example.egress", Risk.R1, scoped=False)  # same again: no-op
+    with pytest.raises(ValueError, match="scoped=False"):
+        register_action("example.egress", Risk.R1)
+
+
+def test_cloud_send_still_needs_approval_without_scope():
+    gw = Gateway(Scope.of(["*.acme.com"], []))
+    d = gw.check(ActionRequest("advisor", "ai.cloud_send", "api.anthropic.com"))
+    assert (d.allowed, d.reason) == (False, "needs approval")
 
 
 def test_registered_action_is_seen_by_existing_gateways():
