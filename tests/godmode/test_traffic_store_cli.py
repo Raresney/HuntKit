@@ -42,6 +42,12 @@ def test_import_drops_out_of_scope_and_duplicates(tmp_path):
     assert first.redactions > 0
     assert first.endpoints == 2
 
+    # only the refused host reaches the audit log, once
+    entries = ws.gateway().audit.entries()  # type: ignore[union-attr]
+    assert [(e["actor"], e["action"], e["target"], e["allowed"]) for e in entries] == [
+        ("traffic", "traffic.store", "evil.example", False)
+    ]
+
     again = import_exchanges(ws, parse_burp(sample_burp()) + parse_har(sample_har()))
     assert again.duplicates == 3 and again.added == 2
     assert len(load_exchanges(ws)) == 5

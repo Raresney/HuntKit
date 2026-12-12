@@ -17,17 +17,17 @@ def _restore_table():
 
 def test_registered_action_is_seen_by_existing_gateways():
     gw = Gateway(Scope())
-    req = ActionRequest("addon", "traffic.store", "a.example.com")
+    req = ActionRequest("addon", "example.store", "a.example.com")
     assert gw.check(req).reason == "unknown action"
-    register_action("traffic.store", Risk.R0)
+    register_action("example.store", Risk.R0)
     d = gw.check(req)
     assert d.allowed and d.risk is Risk.R0
 
 
 def test_same_level_again_is_a_no_op():
-    register_action("traffic.store", Risk.R0)
-    register_action("traffic.store", Risk.R0)
-    assert ACTION_RISK["traffic.store"] is Risk.R0
+    register_action("example.store", Risk.R0)
+    register_action("example.store", Risk.R0)
+    assert ACTION_RISK["example.store"] is Risk.R0
 
 
 @pytest.mark.parametrize("action", ["verify.probe", "recon.seed"])
@@ -38,9 +38,9 @@ def test_core_levels_cannot_be_changed(action):
 
 
 def test_addon_levels_cannot_be_changed_either():
-    register_action("http.replay", Risk.R2)
+    register_action("example.replay", Risk.R2)
     with pytest.raises(ValueError):
-        register_action("http.replay", Risk.R1)
+        register_action("example.replay", Risk.R1)
 
 
 @pytest.mark.parametrize(
@@ -53,4 +53,4 @@ def test_bad_names_are_rejected(name):
 
 def test_risk_must_be_a_risk():
     with pytest.raises(TypeError):
-        register_action("traffic.store", 0)  # type: ignore[arg-type]
+        register_action("example.store", 0)  # type: ignore[arg-type]

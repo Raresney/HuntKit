@@ -388,9 +388,11 @@ Public track (`HuntKit`), merged into Pro as each piece lands:
 3. Phase 2: `policy/` with scope and audit first, then the gateway, then the
    seven call sites migrated one at a time, then the architecture test. Done in
    HuntKit #40 to #43 and merged into Pro. Still open: the advisor approval as a
-   gateway egress action, the engagement file with permission and rate-limit
-   checks, and a way for God Mode to register its own actions so
-   `traffic/store.py` can use the gateway instead of `ws.in_scope`. The bridge
-   server is on the Pro copy of the architecture allowlist. G4 agents and the
-   Burp bridge actions can now build on the gateway.
+   gateway egress action, and the engagement file with permission and
+   rate-limit checks. God Mode registers its own actions through
+   `register_action` (HuntKit #44) in `huntkit/godmode/actions.py`; today that
+   is `traffic.store` (R0), which `traffic/store.py` uses for both imports and
+   the Burp bridge. The bridge server is on the Pro copy of the architecture
+   allowlist. G4 agents and the Burp bridge actions can now build on the
+   gateway.
 4. Milestone B on the gateway.

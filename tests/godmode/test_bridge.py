@@ -71,6 +71,12 @@ def test_ingest_redacts_and_scopes(bridge):
     assert status == 200, body
     assert (body["received"], body["added"], body["out_of_scope"], body["rejected"]) == (3, 1, 1, 1)
     assert "http(s) URL" in body["errors"][0]
+    (audited,) = bridge.ws.gateway().audit.entries()  # type: ignore[union-attr]
+    assert (audited["actor"], audited["target"], audited["allowed"]) == (
+        "burp-bridge",
+        "evil.example",
+        False,
+    )
 
     (stored,) = load_exchanges(bridge.ws)
     assert stored.source == "burp-live" and stored.status == 302 and stored.method == "POST"
