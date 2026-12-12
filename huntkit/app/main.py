@@ -724,7 +724,7 @@ def advise(
             term.info(f"set an API key:  export HUNTKIT_APIKEY_{name.upper()}=<key>")
         raise typer.Exit(1)
 
-    advisor = Advisor(prov, app_ctx.config)
+    advisor = Advisor(prov, app_ctx.config, gateway=ws.gateway())
     model_id = advisor.resolve_model(model)
     term.banner(f"advise — {program}  ({name} / {model_id})")
 

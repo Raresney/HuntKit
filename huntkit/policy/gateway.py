@@ -4,7 +4,8 @@ A caller describes what it wants to do as an :class:`ActionRequest` and gets a
 :class:`PolicyDecision` back. The checks run in a fixed order and the first
 failure decides:
 
-  1. scope      the target must be in the program scope
+  1. scope      the target must be in the program scope (skipped for the
+                few actions whose target is not a program asset)
   2. risk       the action must be known; R3 is refused unless enabled
   3. approval   R2 needs a live approval for this exact request
 
@@ -21,7 +22,7 @@ from typing import Any
 
 from .approvals import ApprovalStore, fingerprint
 from .audit import AuditLog
-from .risk import ACTION_RISK, Risk, UnknownAction, risk_for
+from .risk import ACTION_RISK, Risk, UnknownAction, is_scoped, risk_for
 from .scope import Scope
 
 
@@ -95,7 +96,7 @@ class Gateway:
         self._log("outcome", request, outcome=outcome, evidence_id=evidence_id)
 
     def _decide(self, request: ActionRequest) -> PolicyDecision:
-        if not self.scope.allows(request.target):
+        if is_scoped(request.action) and not self.scope.allows(request.target):
             return PolicyDecision(False, "out of scope")
         try:
             risk = risk_for(request.action, self._risks)

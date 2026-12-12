@@ -1,10 +1,12 @@
 """AI advisor — turn a scored intel report into a prioritised action plan.
 
-The advisor is where the security guarantee lives: for a **cloud** provider it
-refuses to send anything unless an ``approve`` callback (shown the exact text)
-returns True. That check runs in this layer, not just the CLI, so no caller can
-accidentally exfiltrate engagement data — the gate is enforced before
-``provider.complete`` is ever reached.
+The advisor is where the security guarantee lives: every send goes through the
+policy gateway first. A **cloud** send is ``ai.cloud_send`` (R2), so it needs an
+approval bound to the provider, model, and a hash of the exact text; the
+``approve`` callback (shown that text) is what grants it. A local send is
+``ai.local_send`` (R0). The check runs in this layer, not just the CLI, so no
+caller can send engagement data without it; ``provider.complete`` is reached
+only after the gateway allows the request.
 
 It reasons only over data HuntKit already gathered (an :class:`IntelReport`);
 it never touches the target.
@@ -12,12 +14,14 @@ it never touches the target.
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Optional
 
 from ..core.config import Config
 from ..intel import IntelReport
+from ..policy import ActionRequest, Gateway, Scope
 from .providers import Provider, get_provider
 
 SYSTEM_PROMPT = (
@@ -84,9 +88,18 @@ def build_context(report: IntelReport, *, max_items: int = 40) -> str:
 class Advisor:
     """Pairs a provider with config and enforces the cloud-approval gate."""
 
-    def __init__(self, provider: Provider, config: Config) -> None:
+    # How long a granted cloud-send approval stays valid. The send follows the
+    # prompt immediately, so this only needs to cover that gap.
+    APPROVAL_TTL = 120.0
+
+    def __init__(
+        self, provider: Provider, config: Config, *, gateway: Optional[Gateway] = None
+    ) -> None:
         self.provider = provider
         self.config = config
+        # Without a workspace gateway, use one with no audit log: the approval
+        # rule still applies, there is just nowhere to record it.
+        self.gateway = gateway if gateway is not None else Gateway(Scope())
 
     def resolve_model(self, explicit: Optional[str] = None) -> str:
         if explicit:
@@ -108,19 +121,44 @@ class Advisor:
         ctx = build_context(report, max_items=self.config.ai.max_context_items)
         model_id = self.resolve_model(model)
 
-        if (
-            not self.provider.is_local
-            and self.config.ai.require_approval
-            and (approve is None or not approve(ctx))
-        ):
-            raise ApprovalDenied(f"sending recon data to '{self.provider.name}' was not approved")
+        endpoint = self.provider.endpoint_host(self.config)
+        request = ActionRequest(
+            "advisor",
+            "ai.local_send" if self.provider.is_local else "ai.cloud_send",
+            endpoint,
+            {
+                "provider": self.provider.name,
+                "model": model_id,
+                "payload_sha256": hashlib.sha256(ctx.encode("utf-8")).hexdigest(),
+            },
+        )
+        if not self.provider.is_local:
+            # require_approval=false in config is the operator's standing yes
+            granted = not self.config.ai.require_approval or (approve is not None and approve(ctx))
+            if granted:
+                self.gateway.approvals.grant(
+                    request.action, request.target, request.params, ttl=self.APPROVAL_TTL
+                )
+        decision = self.gateway.check(request)
+        if not decision.allowed:
+            raise ApprovalDenied(
+                f"sending recon data to '{self.provider.name}' was not approved ({decision.reason})"
+            )
 
-        answer = self.provider.complete(SYSTEM_PROMPT, ctx, model=model_id, config=self.config)
+        try:
+            answer = self.provider.complete(SYSTEM_PROMPT, ctx, model=model_id, config=self.config)
+        except Exception:
+            self.gateway.report(request, "error")
+            raise
+        finally:
+            if decision.approval_id:
+                self.gateway.approvals.revoke(decision.approval_id)
+        self.gateway.report(request, "sent")
         return Advice(
             provider=self.provider.name,
             model=model_id,
             is_local=self.provider.is_local,
-            endpoint=self.provider.endpoint_host(self.config),
+            endpoint=endpoint,
             prompt=ctx,
             answer=answer,
         )

@@ -47,8 +47,8 @@ ALLOWED: dict[str, str] = {
     "enrich/engine.py": "favicon fetch over enrich_origins, cleared by enrich.probe",
     "enrich/asn.py": "DNS + Team Cymru lookup over enrich_hosts, cleared by enrich.lookup",
     "ai/providers.py": (
-        "LLM egress; cloud sends need the advisor approval gate (moves to the gateway "
-        "as an egress action)"
+        "LLM egress; Advisor clears every send with ai.cloud_send (R2, needs an "
+        "approval) or ai.local_send"
     ),
     "notify/webhook.py": "operator-configured webhook, never a program target",
 }
