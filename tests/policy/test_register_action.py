@@ -1,0 +1,56 @@
+"""Add-on packages extend the risk table without touching existing levels."""
+
+from __future__ import annotations
+
+import pytest
+
+from huntkit.policy import ACTION_RISK, ActionRequest, Gateway, Risk, Scope, register_action
+
+
+@pytest.fixture(autouse=True)
+def _restore_table():
+    saved = dict(ACTION_RISK)
+    yield
+    ACTION_RISK.clear()
+    ACTION_RISK.update(saved)
+
+
+def test_registered_action_is_seen_by_existing_gateways():
+    gw = Gateway(Scope())
+    req = ActionRequest("addon", "traffic.store", "a.example.com")
+    assert gw.check(req).reason == "unknown action"
+    register_action("traffic.store", Risk.R0)
+    d = gw.check(req)
+    assert d.allowed and d.risk is Risk.R0
+
+
+def test_same_level_again_is_a_no_op():
+    register_action("traffic.store", Risk.R0)
+    register_action("traffic.store", Risk.R0)
+    assert ACTION_RISK["traffic.store"] is Risk.R0
+
+
+@pytest.mark.parametrize("action", ["verify.probe", "recon.seed"])
+def test_core_levels_cannot_be_changed(action):
+    with pytest.raises(ValueError, match="already registered at R1"):
+        register_action(action, Risk.R0)
+    assert ACTION_RISK[action] is Risk.R1
+
+
+def test_addon_levels_cannot_be_changed_either():
+    register_action("http.replay", Risk.R2)
+    with pytest.raises(ValueError):
+        register_action("http.replay", Risk.R1)
+
+
+@pytest.mark.parametrize(
+    "name", ["", "store", "Traffic.store", "traffic.", "traffic store", "1x.y"]
+)
+def test_bad_names_are_rejected(name):
+    with pytest.raises(ValueError, match="invalid action name"):
+        register_action(name, Risk.R0)
+
+
+def test_risk_must_be_a_risk():
+    with pytest.raises(TypeError):
+        register_action("traffic.store", 0)  # type: ignore[arg-type]
