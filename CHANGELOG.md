@@ -30,6 +30,11 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   is on a short allowlist that says where its targets are cleared. Six modules
   are on it today. An entry that no longer uses any of these also fails, so
   the list cannot go stale.
+- `huntkit.policy.register_action(action, risk)` lets an add-on package put
+  its own actions in the gateway's risk table. Names are dotted lowercase
+  (`traffic.store`). Registering an action again at the same level does
+  nothing; any other level raises `ValueError`, so an add-on cannot change a
+  level that core or another add-on already set.
 - Active verification: a new `verify` phase probes each path/panel signal with a
   bounded, scope-guarded HTTP request and marks it confirmed, dead, or
   unverified. It runs by default after recon (disable with `--no-verify` or the
