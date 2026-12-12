@@ -387,9 +387,10 @@ Public track (`HuntKit`), merged into Pro as each piece lands:
    points.
 3. Phase 2: `policy/` with scope and audit first, then the gateway, then the
    seven call sites migrated one at a time, then the architecture test. Done in
-   HuntKit #40 to #43 and merged into Pro. Still open: the advisor approval as a
-   gateway egress action, and the engagement file with permission and
-   rate-limit checks. God Mode registers its own actions through
+   HuntKit #40 to #47 and merged into Pro. That includes the advisor send as
+   `ai.cloud_send` (R2, one approval per send) and the optional
+   `engagement.yaml` with permissions, `max_risk` and per-minute limits.
+   God Mode registers its own actions through
    `register_action` (HuntKit #44) in `huntkit/godmode/actions.py`; today that
    is `traffic.store` (R0), which `traffic/store.py` uses for both imports and
    the Burp bridge. The bridge server is on the Pro copy of the architecture
