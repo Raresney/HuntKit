@@ -6,6 +6,7 @@ import typer
 
 from ..core.workspace import default_base
 from ..utils import terminal as term
+from .agents.cli import agents_app
 from .bridge.cli import bridge_app
 from .doctor import CheckState, has_failures, run_checks
 from .edition import edition_info
@@ -20,6 +21,7 @@ godmode_app = typer.Typer(
 godmode_app.add_typer(license_app, name="license")
 godmode_app.add_typer(bridge_app, name="bridge")
 godmode_app.add_typer(traffic_app, name="traffic")
+godmode_app.add_typer(agents_app, name="agents")
 
 _STATE_STYLE = {
     CheckState.OK: "[ok]ok[/ok]",
