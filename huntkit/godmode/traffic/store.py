@@ -15,6 +15,7 @@ from pathlib import Path
 
 from ...core.workspace import Workspace
 from ...utils import filesystem as fs
+from ..actions import TRAFFIC_STORE
 from .intel import Endpoint, build_endpoints
 from .model import Exchange
 
@@ -61,12 +62,16 @@ def save_endpoints(ws: Workspace, endpoints: list[Endpoint]) -> None:
     fs.write_text(path, json.dumps([e.to_dict() for e in endpoints], indent=2) + "\n")
 
 
-def import_exchanges(ws: Workspace, incoming: Iterable[Exchange]) -> ImportResult:
+def import_exchanges(
+    ws: Workspace, incoming: Iterable[Exchange], *, actor: str = "traffic"
+) -> ImportResult:
     """Merge new exchanges into the workspace, dropping out-of-scope hosts.
 
-    The scope check is the same one recon uses, so traffic for a host the
-    program does not cover is never stored.
+    Each host is cleared by the policy gateway (``traffic.store``, R0), so
+    traffic for a host the program does not cover is never stored. Only the
+    refused hosts reach the audit log; the kept ones are in the exchange file.
     """
+    allowed = ws.gateway().authorizer(actor, TRAFFIC_STORE, audit_allowed=False)
     existing = load_exchanges(ws)
     known = {ex.id for ex in existing}
     added: list[Exchange] = []
@@ -74,7 +79,7 @@ def import_exchanges(ws: Workspace, incoming: Iterable[Exchange]) -> ImportResul
     skipped: set[str] = set()
     for ex in incoming:
         parsed += 1
-        if not ws.in_scope(ex.host):
+        if not allowed(ex.host):
             out_of_scope += 1
             skipped.add(ex.host)
             continue

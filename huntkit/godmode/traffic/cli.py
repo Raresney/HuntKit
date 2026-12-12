@@ -54,7 +54,7 @@ def import_cmd(
         term.error(str(exc))
         raise typer.Exit(2) from exc
 
-    result = import_exchanges(ws, exchanges)
+    result = import_exchanges(ws, exchanges, actor="traffic-import")
     term.print_table(
         f"Traffic import -> {ws.program}",
         ["metric", "count"],

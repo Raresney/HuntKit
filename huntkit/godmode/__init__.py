@@ -10,6 +10,7 @@ feature catalog, and readiness checks, exposed as ``huntkit godmode``.
 
 from __future__ import annotations
 
+from . import actions as actions  # registers God Mode gateway actions
 from .doctor import Check, CheckState, has_failures, run_checks
 from .edition import (
     EDITION,

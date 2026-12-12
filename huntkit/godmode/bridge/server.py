@@ -152,7 +152,7 @@ class BridgeServer(ThreadingHTTPServer):
             )
         # One writer at a time: the store rewrites its files on every import.
         with self._lock:
-            result = import_exchanges(self.ws, exchanges)
+            result = import_exchanges(self.ws, exchanges, actor="burp-bridge")
             st = self.stats
             st.batches += 1
             st.received += len(items)
