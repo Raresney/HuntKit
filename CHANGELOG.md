@@ -42,6 +42,14 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   in `audit.jsonl` with the outcome (`sent` or `error`). Neither action has a
   program target, so the gateway skips the scope check for them; actions
   registered with `register_action(..., scoped=False)` behave the same way.
+- Optional `<workspace>/engagement.yaml`. It records the authorization
+  reference (copied into every audit line) and narrows what the gateway
+  allows: `permissions.allow` / `permissions.deny` take action globs such as
+  `recon.*`, `limits.max_risk` refuses anything above a level even when
+  approved, and `limits.per_minute` caps allowed decisions per action in a
+  sliding minute. Scope still lives in `scope/*.txt`. A file with a syntax
+  error, an unknown key or a wrong type makes the gateway refuse every action
+  and give the reason. Workspaces without the file behave as before.
 - Active verification: a new `verify` phase probes each path/panel signal with a
   bounded, scope-guarded HTTP request and marks it confirmed, dead, or
   unverified. It runs by default after recon (disable with `--no-verify` or the

@@ -4,24 +4,29 @@ A caller describes what it wants to do as an :class:`ActionRequest` and gets a
 :class:`PolicyDecision` back. The checks run in a fixed order and the first
 failure decides:
 
-  1. scope      the target must be in the program scope (skipped for the
-                few actions whose target is not a program asset)
-  2. risk       the action must be known; R3 is refused unless enabled
-  3. approval   R2 needs a live approval for this exact request
+  1. scope       the target must be in the program scope (skipped for the
+                 few actions whose target is not a program asset)
+  2. permission  the engagement file must permit the action
+  3. rate limit  the engagement's per-minute cap for the action is not used up
+  4. risk        the action must be known and at or below the engagement's
+                 max_risk; R3 is refused unless enabled
+  5. approval    R2 needs a live approval for this exact request
 
-Permission and rate-limit checks slot in between scope and risk once the
-engagement file lands. Each decision, and each outcome a caller reports back,
-goes to the audit log.
+Without an engagement file, checks 2 and 3 always pass and max_risk is R3.
+Each decision, and each outcome a caller reports back, goes to the audit log.
 """
 
 from __future__ import annotations
 
+import time
+from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
 from .approvals import ApprovalStore, fingerprint
 from .audit import AuditLog
+from .engagement import Engagement
 from .risk import ACTION_RISK, Risk, UnknownAction, is_scoped, risk_for
 from .scope import Scope
 
@@ -52,8 +57,16 @@ class Gateway:
         approvals: ApprovalStore | None = None,
         allow_destructive: bool = False,
         risks: dict[str, Risk] | None = None,
+        policy: Engagement | None = None,
+        broken: str | None = None,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
+        """``broken`` carries an engagement-file error: every check then fails."""
         self.scope = scope
+        self.policy = policy if policy is not None else Engagement()
+        self.broken = broken
+        self._clock = clock
+        self._recent: dict[str, deque[float]] = {}
         self.engagement = engagement
         self.audit = audit
         self.approvals = approvals if approvals is not None else ApprovalStore()
@@ -96,12 +109,38 @@ class Gateway:
         self._log("outcome", request, outcome=outcome, evidence_id=evidence_id)
 
     def _decide(self, request: ActionRequest) -> PolicyDecision:
+        decision = self._evaluate(request)
+        if decision.allowed and request.action in self.policy.per_minute:
+            self._recent.setdefault(request.action, deque()).append(self._clock())
+        return decision
+
+    def _rate_exceeded(self, action: str) -> bool:
+        limit = self.policy.per_minute.get(action)
+        if limit is None:
+            return False
+        window = self._recent.setdefault(action, deque())
+        cutoff = self._clock() - 60.0
+        while window and window[0] <= cutoff:
+            window.popleft()
+        return len(window) >= limit
+
+    def _evaluate(self, request: ActionRequest) -> PolicyDecision:
+        if self.broken is not None:
+            return PolicyDecision(False, f"invalid engagement file: {self.broken}")
         if is_scoped(request.action) and not self.scope.allows(request.target):
             return PolicyDecision(False, "out of scope")
+        if not self.policy.permits(request.action):
+            return PolicyDecision(False, "not permitted by engagement")
+        if self._rate_exceeded(request.action):
+            return PolicyDecision(False, "rate limit")
         try:
             risk = risk_for(request.action, self._risks)
         except UnknownAction:
             return PolicyDecision(False, "unknown action")
+        if risk > self.policy.max_risk:
+            return PolicyDecision(
+                False, f"above engagement max_risk {self.policy.max_risk.name}", risk
+            )
         if risk is Risk.R3 and not self.allow_destructive:
             return PolicyDecision(False, "destructive actions are disabled", risk)
         if risk is Risk.R2:
@@ -129,6 +168,7 @@ class Gateway:
             kind,
             actor=request.actor,
             engagement=self.engagement,
+            authorization=self.policy.authorization or None,
             action=request.action,
             target=request.target,
             params_fp=fingerprint(request.action, request.target, request.params),
