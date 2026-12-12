@@ -18,8 +18,9 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from ..policy import ApprovalStore, AuditLog, Gateway, Scope
+from ..policy import ApprovalStore, AuditLog, EngagementError, Gateway, Scope, load_engagement
 from ..policy.audit import FILENAME as AUDIT_FILE
+from ..policy.engagement import FILENAME as ENGAGEMENT_FILE
 from ..utils import filesystem as fs
 from ..utils.validators import sanitize_filename
 from .config import Config
@@ -110,12 +111,23 @@ class Workspace:
 
     # ---- policy ----------------------------------------------------------
     def gateway(self, *, approvals: ApprovalStore | None = None) -> Gateway:
-        """A policy gateway for this program, auditing to ``audit.jsonl``."""
+        """A policy gateway for this program, auditing to ``audit.jsonl``.
+
+        It applies ``engagement.yaml`` when the workspace has one. An invalid
+        file gives a gateway that refuses every action and says why.
+        """
+        broken = None
+        try:
+            policy = load_engagement(self.path(ENGAGEMENT_FILE))
+        except EngagementError as exc:
+            policy, broken = None, str(exc)
         return Gateway(
             self.scope(),
             engagement=self.program,
             audit=AuditLog(self.path(AUDIT_FILE)),
             approvals=approvals,
+            policy=policy,
+            broken=broken,
         )
 
     # ---- deduped result sets --------------------------------------------

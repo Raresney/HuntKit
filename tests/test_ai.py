@@ -175,6 +175,55 @@ class TestGate:
         advice = Advisor(prov, Config()).advise(report, approve=None)  # no callback needed
         assert prov.calls == 1 and advice.is_local is True
 
+    def test_cloud_send_is_audited_and_approval_is_single_use(self, tmp_path):
+        ws = _seed(tmp_path)
+        gw = ws.gateway()
+        prov = _Stub()
+        Advisor(prov, Config(), gateway=gw).advise(analyze(ws), approve=lambda _t: True)
+        decision, outcome = gw.audit.entries()  # type: ignore[union-attr]
+        assert (decision["action"], decision["target"], decision["allowed"]) == (
+            "ai.cloud_send",
+            "stub.example",
+            True,
+        )
+        assert decision["risk"] == "R2" and decision["approval_id"].startswith("ap-")
+        assert outcome["outcome"] == "sent"
+        # the approval was revoked after the send, so it cannot be reused
+        assert gw.approvals.match(decision["params_fp"]) is None
+
+    def test_cloud_denial_is_audited(self, tmp_path):
+        ws = _seed(tmp_path)
+        gw = ws.gateway()
+        with pytest.raises(ApprovalDenied, match="needs approval"):
+            Advisor(_Stub(), Config(), gateway=gw).advise(analyze(ws), approve=lambda _t: False)
+        (entry,) = gw.audit.entries()  # type: ignore[union-attr]
+        assert (entry["allowed"], entry["reason"]) == (False, "needs approval")
+
+    def test_config_opt_out_sends_without_callback(self, tmp_path):
+        from dataclasses import replace
+
+        config = Config()
+        config = replace(config, ai=replace(config.ai, require_approval=False))
+        prov = _Stub()
+        Advisor(prov, config).advise(analyze(_seed(tmp_path)), approve=None)
+        assert prov.calls == 1
+
+    def test_provider_error_is_reported(self, tmp_path):
+        ws = _seed(tmp_path)
+        gw = ws.gateway()
+        prov = _Stub()
+        prov.is_local = True
+
+        def boom(*a, **k):
+            raise RuntimeError("down")
+
+        prov.complete = boom  # type: ignore[method-assign]
+        with pytest.raises(RuntimeError):
+            Advisor(prov, Config(), gateway=gw).advise(analyze(ws))
+        decision, outcome = gw.audit.entries()  # type: ignore[union-attr]
+        assert decision["action"] == "ai.local_send" and decision["risk"] == "R0"
+        assert outcome["outcome"] == "error"
+
     def test_resolve_model_prefers_provider_default(self):
         assert Advisor(AnthropicProvider(), Config()).resolve_model() == "claude-opus-4-8"
         assert Advisor(AnthropicProvider(), Config()).resolve_model("x") == "x"
