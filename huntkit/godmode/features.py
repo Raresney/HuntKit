@@ -79,6 +79,7 @@ FEATURES: tuple[Feature, ...] = (
         title="AI agent framework",
         summary="Orchestrator and agents with typed tools, every action through the policy gateway.",
         milestone="G4",
+        status=FeatureStatus.AVAILABLE,
         requires=("policy_gateway",),
     ),
     Feature(

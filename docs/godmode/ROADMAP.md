@@ -376,8 +376,22 @@ Private track (this repo):
    traffic. The Repeater drafts and other actions that change traffic wait for
    the policy gateway (public Phase 2).
 
-Later private milestones follow the feature catalog: G4 agents, G5 testing
-engine and evidence, G6 attack graph, G7 web dashboard.
+5. G4, agent framework, first slice. Done: `huntkit godmode agents run|list|show`
+   runs an HTTP analyst and then a hypothesis writer over the imported traffic.
+   Both use the same providers as `advise`. Their four tools are read-only
+   (`list_endpoints`, `get_endpoint`, `get_exchanges`, `list_signals`), and
+   each call is an `agent.read` request to the gateway. Each model call is
+   `ai.local_send` or `ai.cloud_send`; for a cloud model the operator agrees
+   once per investigation and every send still gets its own single-use
+   approval. Workspace data reaches the model inside nonce-marked data blocks.
+   Endpoint keys and exchange ids the agents cite are checked against the
+   workspace and dropped when they do not exist. Hypotheses stop at medium
+   confidence until G5 evidence exists. A call and token budget bounds each
+   investigation, and results go to `godmode/investigations/<id>/`. Agents
+   that act on traffic (Repeater drafts, replays) are next.
+
+Later private milestones follow the feature catalog: G5 testing engine and
+evidence, G6 attack graph, G7 web dashboard.
 
 Public track (`HuntKit`), merged into Pro as each piece lands:
 
