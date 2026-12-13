@@ -47,9 +47,10 @@ def test_status_shows_edition_and_catalog(home):
         "ai_agents",
         "evidence_engine",
         "attack_graph",
+        "web_dashboard",
     ):
         assert feature_id in out
-    assert "8/9" in out
+    assert "9/9" in out
 
 
 def test_status_warns_on_old_core(home, monkeypatch):

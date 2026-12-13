@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>HuntKit God Mode</title>
+    <link rel="stylesheet" href="/static/app.css" />
+    <script src="/static/app.js" defer></script>
+  </head>
+  <body>
+    <header class="top">
+      <div class="brand">HuntKit <span class="tag">God Mode</span></div>
+      <div class="program" id="program"></div>
+      <nav id="nav">
+        <a href="#/overview" data-view="overview">Overview</a>
+        <a href="#/paths" data-view="paths">Attack paths</a>
+        <a href="#/graph" data-view="graph">Graph</a>
+        <a href="#/findings" data-view="findings">Findings</a>
+        <a href="#/traffic" data-view="traffic">Traffic</a>
+        <a href="#/agents" data-view="agents">Agents</a>
+      </nav>
+      <button type="button" id="refresh" title="Reload from the workspace">Refresh</button>
+    </header>
+    <main id="main" aria-live="polite"></main>
+    <footer class="foot">Read-only view. Nothing here sends traffic or writes to the workspace.</footer>
+  </body>
+</html>

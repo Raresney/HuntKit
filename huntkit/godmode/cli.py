@@ -8,6 +8,7 @@ from ..core.workspace import default_base
 from ..utils import terminal as term
 from .agents.cli import agents_app
 from .bridge.cli import bridge_app
+from .dashboard.cli import dashboard_cmd
 from .doctor import CheckState, has_failures, run_checks
 from .drafts.cli import drafts_app
 from .edition import edition_info
@@ -28,6 +29,7 @@ godmode_app.add_typer(agents_app, name="agents")
 godmode_app.add_typer(drafts_app, name="drafts")
 godmode_app.add_typer(evidence_app, name="evidence")
 godmode_app.add_typer(graph_app, name="graph")
+godmode_app.command("dashboard")(dashboard_cmd)
 
 _STATE_STYLE = {
     CheckState.OK: "[ok]ok[/ok]",
