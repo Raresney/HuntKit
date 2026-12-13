@@ -85,8 +85,12 @@ FEATURES: tuple[Feature, ...] = (
     Feature(
         id="advanced_testing",
         title="Testing engine",
-        summary="Hypothesis, test plan, controlled test, and verdict with a confidence level.",
+        summary=(
+            "Test plans per finding: a baseline, a step per Repeater draft, playbook "
+            "checks, with evidence linked to each step."
+        ),
         milestone="G5",
+        status=FeatureStatus.AVAILABLE,
         requires=("policy_gateway",),
     ),
     Feature(

@@ -48,7 +48,7 @@ def test_status_shows_edition_and_catalog(home):
         "evidence_engine",
     ):
         assert feature_id in out
-    assert "6/9" in out
+    assert "7/9" in out
 
 
 def test_status_warns_on_old_core(home, monkeypatch):
