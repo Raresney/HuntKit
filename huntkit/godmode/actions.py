@@ -37,6 +37,10 @@ EVIDENCE_STORE = "evidence.store"
 # Record the operator's verdict on a finding. Offline, scoped to its host.
 FINDING_VERDICT = "finding.verdict"
 
+# Write a finding's test plan: create it, edit a step, link evidence to a step.
+# Offline guidance, scoped to the finding's host.
+PLAN_WRITE = "plan.write"
+
 GODMODE_ACTIONS: dict[str, Risk] = {
     TRAFFIC_STORE: Risk.R0,
     AGENT_READ: Risk.R0,
@@ -45,6 +49,7 @@ GODMODE_ACTIONS: dict[str, Risk] = {
     FINDING_CREATE: Risk.R0,
     EVIDENCE_STORE: Risk.R0,
     FINDING_VERDICT: Risk.R0,
+    PLAN_WRITE: Risk.R0,
 }
 _UNSCOPED = {AGENT_READ}
 

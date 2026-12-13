@@ -16,14 +16,19 @@ from ..traffic.importers import TrafficImportError, read_export
 from .capture import captures_from_burp
 from .confidence import CRITERIA, Confidence
 from .model import KINDS, OBSERVATION, SEVERITIES, VERDICTS, EvidenceError
+from .plan import STEP_STATUSES, Plan
 from .store import (
     add_evidence,
+    add_step,
     assess_finding,
+    create_plan,
     list_findings,
+    load_plan,
     load_verdict,
     new_finding,
     record_verdict,
     timeline,
+    update_step,
 )
 
 evidence_app = typer.Typer(
@@ -118,16 +123,29 @@ def add_cmd(
     ctx: typer.Context,
     finding_id: str = typer.Argument(..., help="Finding id, HK-NNNN."),
     path: Path = typer.Argument(..., exists=True, dir_okay=False, help='Burp "Save items" XML.'),
-    kind: str = typer.Option(OBSERVATION, "--kind", "-k", help=f"One of: {', '.join(KINDS)}."),
+    kind: Optional[str] = typer.Option(
+        None,
+        "--kind",
+        "-k",
+        help=f"One of: {', '.join(KINDS)} (default: the step's, or observation).",
+    ),
     note: str = typer.Option("", "--note", "-n", help="What this evidence shows."),
+    step: str = typer.Option(
+        "", "--step", "-s", help="Plan step this evidence completes, e.g. S2."
+    ),
     program: Optional[str] = typer.Option(None, "--program", "-p", help=_PROGRAM_HELP),
 ) -> None:
     """Store requests and responses saved from Burp as evidence. Redacted first."""
     require(FEATURE)
     ws = _open(ctx, program)
     try:
+        if kind is None:
+            plan = load_plan(ws, finding_id) if step else None
+            kind = plan.step(step).kind if plan is not None else OBSERVATION
         captures = captures_from_burp(read_export(path))
-        result = add_evidence(ws, ws.gateway(), ACTOR, finding_id, captures, kind=kind, note=note)
+        result = add_evidence(
+            ws, ws.gateway(), ACTOR, finding_id, captures, kind=kind, note=note, step=step
+        )
     except (EvidenceError, TrafficImportError) as exc:
         raise _fail(exc) from exc
     for item in result.added:
@@ -218,6 +236,12 @@ def show_cmd(
     term.print_table("Evidence", ["id", "kind", "request", "status", "intact", "note"], rows)
     for reason in result.reasons:
         term.info(reason)
+    plan = load_plan(ws, finding_id)
+    if plan is not None:
+        done, total = plan.progress
+        term.info(
+            f"plan: {done}/{total} steps finished (huntkit godmode evidence plan show {finding_id})"
+        )
 
 
 @evidence_app.command("timeline")
@@ -293,3 +317,147 @@ def verify_cmd(
         term.error(f"changed after capture: {', '.join(result.tampered)}")
         raise typer.Exit(1)
     term.ok(f"{len(evidence)} item(s) match their hashes")
+
+
+# --- test plans --------------------------------------------------------------------
+plan_app = typer.Typer(
+    no_args_is_help=True,
+    help="Test plans: the manual checks that confirm or refute a finding.",
+)
+evidence_app.add_typer(plan_app, name="plan")
+
+PLAN_FEATURE = "advanced_testing"
+
+
+def _render_plan(plan: Plan) -> None:
+    rows = [
+        (
+            s.id,
+            s.status,
+            s.kind,
+            s.title,
+            s.guidance,
+            s.expect,
+            s.refute,
+            " ".join(s.evidence),
+        )
+        for s in plan.steps
+    ]
+    done, total = plan.progress
+    term.print_table(
+        f"Plan {plan.finding} ({done}/{total} finished)",
+        ["step", "status", "kind", "title", "do", "supports if", "refutes if", "evidence"],
+        rows,
+    )
+
+
+@plan_app.command("new")
+def plan_new_cmd(
+    ctx: typer.Context,
+    finding_id: str = typer.Argument(..., help="Finding id, HK-NNNN."),
+    playbook: str = typer.Option(
+        "",
+        "--playbook",
+        help="Add the detection checklist of this playbook (see `huntkit playbook`).",
+    ),
+    replace_started: bool = typer.Option(
+        False, "--replace", help="Start over even if the current plan has progress."
+    ),
+    program: Optional[str] = typer.Option(None, "--program", "-p", help=_PROGRAM_HELP),
+) -> None:
+    """Write a skeleton plan: a baseline, a test per linked draft, playbook checks."""
+    require(PLAN_FEATURE)
+    ws = _open(ctx, program)
+    try:
+        plan = create_plan(
+            ws, ws.gateway(), ACTOR, finding_id, playbook=playbook, replace_started=replace_started
+        )
+    except EvidenceError as exc:
+        raise _fail(exc) from exc
+    _render_plan(plan)
+    term.info(f"Fill in a step: huntkit godmode evidence plan step {finding_id} S2 --expect ...")
+
+
+@plan_app.command("show")
+def plan_show_cmd(
+    ctx: typer.Context,
+    finding_id: str = typer.Argument(..., help="Finding id, HK-NNNN."),
+    program: Optional[str] = typer.Option(None, "--program", "-p", help=_PROGRAM_HELP),
+) -> None:
+    """Show the plan and how far it got."""
+    require(PLAN_FEATURE)
+    ws = _open(ctx, program)
+    try:
+        plan = load_plan(ws, finding_id)
+    except EvidenceError as exc:
+        raise _fail(exc) from exc
+    if plan is None:
+        raise _fail(EvidenceError(f"{finding_id} has no plan; create one with `evidence plan new`"))
+    _render_plan(plan)
+
+
+@plan_app.command("add")
+def plan_add_cmd(
+    ctx: typer.Context,
+    finding_id: str = typer.Argument(..., help="Finding id, HK-NNNN."),
+    title: str = typer.Option(..., "--title", "-t", help="Short name for the step."),
+    kind: str = typer.Option(OBSERVATION, "--kind", "-k", help=f"One of: {', '.join(KINDS)}."),
+    action: str = typer.Option("", "--action", help="What to send or check."),
+    expect: str = typer.Option("", "--expect", help="A response that supports the finding."),
+    refute: str = typer.Option("", "--refute", help="A response that refutes it."),
+    program: Optional[str] = typer.Option(None, "--program", "-p", help=_PROGRAM_HELP),
+) -> None:
+    """Append a step to the plan."""
+    require(PLAN_FEATURE)
+    ws = _open(ctx, program)
+    try:
+        plan = add_step(
+            ws,
+            ws.gateway(),
+            ACTOR,
+            finding_id,
+            title=title,
+            kind=kind,
+            action=action,
+            expect=expect,
+            refute=refute,
+        )
+    except EvidenceError as exc:
+        raise _fail(exc) from exc
+    term.ok(f"{plan.steps[-1].id} added to the plan for {finding_id}")
+
+
+@plan_app.command("step")
+def plan_step_cmd(
+    ctx: typer.Context,
+    finding_id: str = typer.Argument(..., help="Finding id, HK-NNNN."),
+    step_id: str = typer.Argument(..., help="Step id, e.g. S2."),
+    status: Optional[str] = typer.Option(
+        None, "--status", help=f"One of: {', '.join(STEP_STATUSES)}."
+    ),
+    action: Optional[str] = typer.Option(None, "--action", help="What to send or check."),
+    expect: Optional[str] = typer.Option(None, "--expect", help="A response that supports it."),
+    refute: Optional[str] = typer.Option(None, "--refute", help="A response that refutes it."),
+    note: Optional[str] = typer.Option(None, "--note", "-n", help="What you saw."),
+    program: Optional[str] = typer.Option(None, "--program", "-p", help=_PROGRAM_HELP),
+) -> None:
+    """Edit a step or set its status. Linking evidence with `add --step` marks it done."""
+    require(PLAN_FEATURE)
+    ws = _open(ctx, program)
+    try:
+        plan = update_step(
+            ws,
+            ws.gateway(),
+            ACTOR,
+            finding_id,
+            step_id,
+            status=status,
+            action=action,
+            expect=expect,
+            refute=refute,
+            note=note,
+        )
+    except EvidenceError as exc:
+        raise _fail(exc) from exc
+    step = plan.step(step_id)
+    term.ok(f"{finding_id} {step.id} {step.status}: {step.title}")

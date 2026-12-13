@@ -426,6 +426,17 @@ Private track (this repo):
    them as `burp-bridge` through `evidence.store`. Both routes answer 403 when
    the license lacks `evidence_engine`.
 
+9. G5, test plans. Done: `huntkit godmode evidence plan new|show|add|step`.
+   A new plan is a generic skeleton: a baseline step, one test step per
+   Repeater draft linked to the finding (or one open test step), and with
+   `--playbook <id>` one step per item of that playbook's detection checklist.
+   Playbook steps point at the public knowledge base by id and index, so the
+   checklist text is not copied into Pro. The operator fills in what each step
+   expects and what would refute it. `evidence add --step S2` links the stored
+   items to the step and marks it done. A plan never changes confidence; that
+   still comes from the evidence. Plan writes are `plan.write` (R0, scoped) and
+   agents cannot make them. A planner agent is a later slice.
+
 Later private milestones follow the feature catalog: G5 testing engine and
 evidence, G6 attack graph, G7 web dashboard.
 

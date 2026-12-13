@@ -2,6 +2,7 @@
 
     evidence/HK-0001/finding.json        the claim: title, host, hypothesis, drafts
     evidence/HK-0001/verdict.json        the operator's verdict, when there is one
+    evidence/HK-0001/plan.json            the test plan, when there is one
     evidence/HK-0001/timeline.json       audit entries about this finding, refreshed on change
     evidence/HK-0001/items/EV-<hash>/    one captured request/response pair:
         item.json                        kind, source, status, SHA-256 of each file
@@ -19,7 +20,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -28,8 +29,16 @@ from ...core.workspace import Workspace
 from ...policy import ActionRequest, AuditLog, Gateway
 from ...policy.approvals import fingerprint
 from ...utils import filesystem as fs
-from ..actions import DRAFT_CREATE, DRAFT_DELIVER, EVIDENCE_STORE, FINDING_CREATE, FINDING_VERDICT
+from ..actions import (
+    DRAFT_CREATE,
+    DRAFT_DELIVER,
+    EVIDENCE_STORE,
+    FINDING_CREATE,
+    FINDING_VERDICT,
+    PLAN_WRITE,
+)
 from ..agents.roles import HTTP_ANALYST, HYPOTHESIS, REPEATER
+from ..drafts.store import load_draft
 from .capture import Capture
 from .confidence import Assessment, Evidence, assess, sha256
 from .model import (
@@ -46,6 +55,7 @@ from .model import (
     check_indicator,
     clean_text,
 )
+from .plan import DONE, STEP_STATUSES, Plan, new_plan
 
 ROOT = "evidence"
 FILES = ("request.txt", "response.txt")
@@ -171,11 +181,22 @@ def add_evidence(
     *,
     kind: str,
     note: str = "",
+    step: str = "",
 ) -> AddResult:
-    """Store captured pairs as evidence. Each must come from the finding's host."""
+    """Store captured pairs as evidence. Each must come from the finding's host.
+
+    With ``step``, the stored items are linked to that plan step and the step
+    is marked done.
+    """
     if kind not in KINDS:
         raise EvidenceError(f"unknown kind {kind!r} (choose: {', '.join(KINDS)})")
     finding = load_finding(ws, finding_id)
+    plan = None
+    if step:
+        plan = load_plan(ws, finding_id)
+        if plan is None:
+            raise EvidenceError(f"{finding_id} has no plan; create one with `evidence plan new`")
+        plan.step(step)  # fail before storing anything
     items_dir = _folder(ws, finding_id) / "items"
     result = AddResult()
     for cap in captures:
@@ -214,6 +235,17 @@ def add_evidence(
         _write_json(folder / "item.json", item.to_dict())
         gateway.report(request, "stored", ev_id)
         result.added.append(item)
+    if plan is not None and result.added:
+        current = plan.step(step)
+        linked = tuple(dict.fromkeys((*current.evidence, *(i.id for i in result.added))))
+        _save_plan(
+            ws,
+            gateway,
+            actor,
+            finding,
+            plan.with_step(replace(current, evidence=linked, status=DONE)),
+            "step linked",
+        )
     if result.added:
         write_timeline(ws, finding)
     return result
@@ -283,6 +315,105 @@ def record_verdict(
     return record
 
 
+# --- test plans --------------------------------------------------------------------
+def load_plan(ws: Workspace, finding_id: str) -> Plan | None:
+    path = _folder(ws, finding_id) / "plan.json"
+    return Plan.from_dict(_read_json(path)) if path.is_file() else None
+
+
+def _save_plan(
+    ws: Workspace, gateway: Gateway, actor: str, finding: Finding, plan: Plan, outcome: str
+) -> Plan:
+    if actor in AGENT_ACTORS:
+        raise EvidenceError("agents cannot change a test plan; the operator does")
+    request = ActionRequest(actor, PLAN_WRITE, finding.host, {"finding": finding.id})
+    decision = gateway.check(request)
+    if not decision.allowed:
+        raise EvidenceError(f"policy refused the plan change: {decision.reason}")
+    _write_json(_folder(ws, finding.id) / "plan.json", plan.to_dict())
+    gateway.report(request, outcome, finding.id)
+    return plan
+
+
+def create_plan(
+    ws: Workspace,
+    gateway: Gateway,
+    actor: str,
+    finding_id: str,
+    *,
+    playbook: str = "",
+    replace_started: bool = False,
+) -> Plan:
+    """Write the skeleton plan. A plan with progress is kept unless told otherwise."""
+    finding = load_finding(ws, finding_id)
+    current = load_plan(ws, finding_id)
+    if current is not None and current.started and not replace_started:
+        raise EvidenceError(
+            f"{finding_id} already has a plan with progress; pass --replace to start over"
+        )
+    drafts = [d for d in (load_draft(ws, i) for i in finding.drafts) if d is not None]
+    plan = new_plan(finding, drafts, playbook=playbook, created=_now())
+    _save_plan(ws, gateway, actor, finding, plan, "plan created")
+    write_timeline(ws, finding)
+    return plan
+
+
+def add_step(
+    ws: Workspace,
+    gateway: Gateway,
+    actor: str,
+    finding_id: str,
+    *,
+    title: str,
+    kind: str,
+    action: str = "",
+    expect: str = "",
+    refute: str = "",
+) -> Plan:
+    finding = load_finding(ws, finding_id)
+    plan = load_plan(ws, finding_id)
+    if plan is None:
+        raise EvidenceError(f"{finding_id} has no plan; create one with `evidence plan new`")
+    updated = plan.add(title=title, kind=kind, action=action, expect=expect, refute=refute)
+    return _save_plan(ws, gateway, actor, finding, updated, "step added")
+
+
+def update_step(
+    ws: Workspace,
+    gateway: Gateway,
+    actor: str,
+    finding_id: str,
+    step_id: str,
+    *,
+    status: str | None = None,
+    action: str | None = None,
+    expect: str | None = None,
+    refute: str | None = None,
+    note: str | None = None,
+) -> Plan:
+    """Edit one step. Only the fields given change."""
+    if status is not None and status not in STEP_STATUSES:
+        raise EvidenceError(f"unknown status {status!r} (choose: {', '.join(STEP_STATUSES)})")
+    finding = load_finding(ws, finding_id)
+    plan = load_plan(ws, finding_id)
+    if plan is None:
+        raise EvidenceError(f"{finding_id} has no plan; create one with `evidence plan new`")
+    step = plan.step(step_id)
+    updated = plan.with_step(
+        replace(
+            step,
+            status=step.status if status is None else status,
+            action=step.action if action is None else clean_text(action),
+            expect=step.expect if expect is None else clean_text(expect),
+            refute=step.refute if refute is None else clean_text(refute),
+            note=step.note if note is None else clean_text(note),
+        )
+    )
+    _save_plan(ws, gateway, actor, finding, updated, "step updated")
+    write_timeline(ws, finding)
+    return updated
+
+
 # --- assessment and timeline -------------------------------------------------------
 def assess_finding(ws: Workspace, finding_id: str) -> tuple[Finding, list[Evidence], Assessment]:
     finding = load_finding(ws, finding_id)
@@ -292,7 +423,10 @@ def assess_finding(ws: Workspace, finding_id: str) -> tuple[Finding, list[Eviden
 
 def _fingerprints(finding: Finding, item_ids: Iterable[str]) -> set[str]:
     host, fid = finding.host, finding.id
-    fps = {fingerprint(FINDING_CREATE, host, {"finding": fid})}
+    fps = {
+        fingerprint(FINDING_CREATE, host, {"finding": fid}),
+        fingerprint(PLAN_WRITE, host, {"finding": fid}),
+    }
     for verdict in (*VERDICTS, _CLEAR):
         fps.add(fingerprint(FINDING_VERDICT, host, {"finding": fid, "verdict": verdict}))
     for ev_id in item_ids:
