@@ -15,6 +15,7 @@ from ..evidence.store import ensure_plan_slot, load_plan
 from ..licensing.gate import require
 from .budget import Budget
 from .llm import AgentLLM
+from .local import NUM_CTX
 from .orchestrator import NoTraffic, list_investigations, load_investigation, run_investigation
 from .planner import run_planner
 
@@ -65,6 +66,7 @@ def _make_llm(
     max_tokens: int,
     yes: bool,
     data: str,
+    num_ctx: int = NUM_CTX,
 ) -> AgentLLM:
     """Pick the provider and model, ask before a cloud send, build the gated client."""
     config = ctx.obj.config
@@ -94,6 +96,7 @@ def _make_llm(
         Budget(max_calls=max_calls, max_tokens=max_tokens),
         model=model_id,
         cloud_consent=consent,
+        num_ctx=num_ctx,
     )
 
 
@@ -121,6 +124,9 @@ def run_cmd(
     drafts: bool = typer.Option(
         False, "--drafts", help="Also propose Repeater drafts for the hypotheses."
     ),
+    num_ctx: int = typer.Option(
+        NUM_CTX, "--num-ctx", min=2048, help="Context window for a local Ollama model."
+    ),
     yes: bool = typer.Option(False, "--yes", "-y", help="Skip the cloud-send confirmation."),
 ) -> None:
     """Run the HTTP analyst and the hypothesis agent over the imported traffic."""
@@ -135,6 +141,7 @@ def run_cmd(
         max_tokens=max_tokens,
         yes=yes,
         data=_INVESTIGATION_DATA,
+        num_ctx=num_ctx,
     )
     term.banner(f"agents -> {ws.program}  ({llm.provider.name} / {llm.model})")
 
@@ -172,6 +179,9 @@ def plan_cmd(
     replace_existing: bool = typer.Option(
         False, "--replace", help="Swap an untouched plan for the planner's."
     ),
+    num_ctx: int = typer.Option(
+        NUM_CTX, "--num-ctx", min=2048, help="Context window for a local Ollama model."
+    ),
     yes: bool = typer.Option(False, "--yes", "-y", help="Skip the cloud-send confirmation."),
 ) -> None:
     """Let the planner agent compose a test plan from linked drafts and playbook checks."""
@@ -193,6 +203,7 @@ def plan_cmd(
         max_tokens=max_tokens,
         yes=yes,
         data=_PLANNER_DATA,
+        num_ctx=num_ctx,
     )
     term.banner(f"planner -> {finding_id}  ({llm.provider.name} / {llm.model})")
     run = run_planner(ws, llm, finding_id, replace_existing=replace_existing, on_event=_show)

@@ -25,7 +25,7 @@ from ..drafts.store import save_drafts
 from ..traffic.store import load_endpoints, load_exchanges
 from .agent import AgentFailed, Event, run_agent
 from .budget import BudgetExceeded
-from .llm import AgentLLM, SendRefused
+from .llm import AgentLLM, ModelCallFailed, SendRefused
 from .roles import (
     HTTP_ANALYST,
     HYPOTHESIS,
@@ -127,7 +127,7 @@ def run_investigation(
         if drafts and inv.hypotheses:
             _draft(ws, llm, inv, exchanges, focus, record)
         inv.status = "done"
-    except (AgentFailed, BudgetExceeded, SendRefused) as exc:
+    except (AgentFailed, BudgetExceeded, SendRefused, ModelCallFailed) as exc:
         inv.status, inv.error = "stopped", str(exc)
     finally:
         inv.usage = llm.budget.to_dict()

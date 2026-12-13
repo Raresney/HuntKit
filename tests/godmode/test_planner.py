@@ -104,7 +104,6 @@ def test_compose_drops_what_it_cannot_trace(tmp_path):
     assert out.dropped == [
         "step is not an object",
         "step with unknown kind 'exploit'",
-        "step cites both a draft and a playbook check",
         "step cites a draft not linked to the finding: 'DR-0000000000'",
         "step cites an unknown playbook 'nope'",
         "step cites no check 0 in idor",
@@ -112,10 +111,14 @@ def test_compose_drops_what_it_cannot_trace(tmp_path):
         "step cites no check 99 in idor",
         "step cites no draft and no playbook check",
         "duplicate step for draft " + draft.id,
+        "duplicate step for draft " + draft.id,
     ]
-    assert [r["kind"] for r in out.rows] == [BASELINE, TEST, OBSERVATION]
+    # the step citing both is split into a draft step and a checklist step
+    assert [r["kind"] for r in out.rows] == [BASELINE, TEST, TEST, OBSERVATION]
+    assert out.rows[1]["draft"] == draft.id and "playbook" not in out.rows[1]
+    assert out.rows[2]["playbook"] == "idor" and "draft" not in out.rows[2]
     assert out.rows[0]["title"] == "first"
-    assert out.playbook == "xss"  # the named one is unknown; the first cited wins
+    assert out.playbook == "idor"  # the named one is unknown; the first cited wins
 
 
 def test_compose_edge_cases(tmp_path):

@@ -20,6 +20,7 @@ from huntkit.godmode.agents import (
     run_investigation,
 )
 from huntkit.godmode.agents.agent import AgentFailed, AgentSpec, run_agent
+from huntkit.godmode.agents.llm import ModelCallFailed
 from huntkit.godmode.agents.orchestrator import list_investigations, load_investigation
 from huntkit.godmode.agents.protocol import Final, ProtocolError, ToolCall, parse_reply
 from huntkit.godmode.agents.roles import check_hypotheses, check_observations
@@ -94,6 +95,7 @@ def test_quote_strips_the_nonce_and_truncates():
 def test_parse_reply_forms():
     assert parse_reply('{"tool": "list_endpoints"}') == ToolCall("list_endpoints", {})
     assert parse_reply('```json\n{"final": {"a": 1}}\n```') == Final({"a": 1})
+    assert parse_reply('{"hypotheses": []}') == Final({"hypotheses": []})
     for bad in ("hello", "[1]", '{"final": 3}', '{"tool": 1}', '{"tool": "x", "extra": 1}'):
         with pytest.raises(ProtocolError):
             parse_reply(bad)
@@ -145,7 +147,7 @@ def test_provider_error_is_reported(tmp_path):
         def complete(self, *a, **k):
             raise ProviderError("down")
 
-    with pytest.raises(ProviderError):
+    with pytest.raises(ModelCallFailed, match="down"):
         _llm(ws, Down({})).complete("a", "s", "p")
     assert ws.gateway().audit.entries()[-1]["outcome"] == "error"  # type: ignore[union-attr]
 
@@ -232,6 +234,37 @@ def test_loop_gives_up(tmp_path):
     loop = [_j({"tool": "list_endpoints"})] * 2
     with pytest.raises(AgentFailed, match="no final answer after 2"):
         run_agent(SPEC, "t", {}, _llm(ws, Scripted({"Role: tester": loop})), box, max_steps=2)
+
+
+def test_loop_counts_down_and_asks_for_the_answer_on_the_last_reply(tmp_path):
+    ws = _ws(tmp_path)
+    replies = [_j({"tool": "list_endpoints"})] * 3 + [_j({"final": {"ok": 1}})]
+    prov = Scripted({"Role: tester": replies})
+    box = Toolbox(ws, ws.gateway(), SPEC.tools)
+    assert run_agent(SPEC, "t", {}, _llm(ws, prov), box, max_steps=4) == {"ok": 1}
+    assert prov.prompts[0].endswith("Replies left after this one: 3.")
+    assert prov.prompts[1].endswith("Move to your final answer soon.")
+    assert prov.prompts[3].endswith("give your final answer now.")
+    assert "Replies left" not in prov.prompts[3].rsplit("\n\n", 1)[0]  # notes are not kept
+
+
+def test_loop_logs_a_snippet_of_a_rejected_reply(tmp_path):
+    ws = _ws(tmp_path)
+    prov = Scripted({"Role: tester": ["x" * 1000, _j({"final": {}})]})
+    events: list[dict] = []
+    box = Toolbox(ws, ws.gateway(), SPEC.tools)
+    run_agent(SPEC, "t", {}, _llm(ws, prov), box, on_event=events.append)
+    assert events[0]["reply"] == "x" * 300
+
+
+def test_null_optional_arguments_count_as_absent(tmp_path):
+    ws = _ws(tmp_path)
+    box = Toolbox(ws, ws.gateway(), ("list_endpoints", "get_endpoint"))
+    args = {"hint": None, "limit": None}
+    assert json.loads(box.call("a", "list_endpoints", args))
+    assert args == {"hint": None, "limit": None}  # the caller's dict is untouched
+    with pytest.raises(ToolError, match="key must be str"):
+        box.call("a", "get_endpoint", {"key": None})
 
 
 # --- output checks ------------------------------------------------------------

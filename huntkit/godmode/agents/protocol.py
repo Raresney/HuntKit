@@ -8,7 +8,8 @@ or the final answer::
 
     {"final": {...}}
 
-A fenced ```json block is accepted. Anything else is a protocol error that the
+A fenced ```json block is accepted, and so is a bare object with neither key,
+read as the final answer. Anything else is a protocol error that the
 agent loop reports back to the model once before giving up.
 """
 
@@ -61,6 +62,10 @@ def parse_reply(text: str) -> Reply:
         if not isinstance(data["final"], dict):
             raise ProtocolError('"final" must be an object')
         return Final(data["final"])
+    if "tool" not in data and "final" not in data:
+        # small models often send the final shape without the wrapper; the
+        # role's output checks validate it like any other final answer
+        return Final(data)
     if "tool" in data and set(data) <= {"tool", "args"}:
         args = data.get("args", {})
         if not isinstance(data["tool"], str) or not isinstance(args, dict):

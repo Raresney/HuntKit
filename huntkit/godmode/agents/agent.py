@@ -21,6 +21,7 @@ BASE_RULES = (
 )
 
 MAX_STEPS = 8
+REPLY_SNIPPET = 300
 
 Event = Callable[[dict[str, Any]], None]
 
@@ -48,6 +49,16 @@ def _system(spec: AgentSpec, toolbox: Toolbox, nonce: str) -> str:
     )
 
 
+def _turn_note(step: int, max_steps: int) -> str:
+    """Tell the model how many replies it has left, and to answer on the last one."""
+    left = max_steps - step
+    if left == 0:
+        return "This is your last reply. Tools are no longer available: give your final answer now."
+    if left <= 2:
+        return f"Replies left after this one: {left}. Move to your final answer soon."
+    return f"Replies left after this one: {left}."
+
+
 def run_agent(
     spec: AgentSpec,
     task: str,
@@ -67,12 +78,22 @@ def run_agent(
     protocol_strikes = 0
 
     for step in range(1, max_steps + 1):
-        reply = llm.complete(spec.name, system, "\n\n".join(history))
+        reply = llm.complete(
+            spec.name, system, "\n\n".join(history + [_turn_note(step, max_steps)])
+        )
         try:
             parsed = parse_reply(reply)
         except ProtocolError as exc:
             protocol_strikes += 1
-            emit({"agent": spec.name, "step": step, "event": "protocol_error", "error": str(exc)})
+            emit(
+                {
+                    "agent": spec.name,
+                    "step": step,
+                    "event": "protocol_error",
+                    "error": str(exc),
+                    "reply": reply[:REPLY_SNIPPET],
+                }
+            )
             if protocol_strikes > 1:
                 raise AgentFailed(f"{spec.name}: two replies in a row broke the format") from exc
             history.append(f"Your last reply was rejected: {exc}. {FORMAT_RULES}")

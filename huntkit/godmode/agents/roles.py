@@ -23,7 +23,10 @@ HTTP_ANALYST = AgentSpec(
         "Role: HTTP analyst. Read the endpoint inventory and request samples and "
         "note what is worth a human's attention: object ids in paths or params, "
         "redirect or URL parameters, reflected values, auth tokens in unusual "
-        "places, admin or debug routes, verbose errors. Start with list_endpoints. "
+        "places, admin or debug routes, verbose errors. Start with list_endpoints: it "
+        "already gives each endpoint's params and bug-class hints. Open at most four "
+        "endpoints in detail, then answer. Response bodies are not stored, so judge "
+        "from requests, statuses, headers and hints. "
         'Final shape: {"observations": [{"endpoint": "<endpoint key>", "note": '
         '"<what you saw>", "exchange_ids": ["<id>", ...]}]}. At most 15 observations.'
     ),
@@ -36,8 +39,9 @@ HYPOTHESIS = AgentSpec(
         "Role: hypothesis writer. You get the analyst's observations. Turn the "
         "strongest into testable hypotheses mapped to a bug class (idor, ssrf, "
         "open-redirect, xss, sqli, auth, info-disclosure, other). Each must name a "
-        "concrete next check the operator can run by hand. Use tools to confirm an "
-        "endpoint detail when you need to. Confidence is low or medium only. "
+        "concrete next check the operator can run by hand. The observations already "
+        "name the endpoints; use a tool only to settle a real doubt, three calls at "
+        "most, then answer. Confidence is low or medium only. "
         'Final shape: {"hypotheses": [{"title": "...", "bug_class": "...", '
         '"endpoint": "<endpoint key>", "rationale": "...", "next_check": "...", '
         '"confidence": "low|medium"}]}. At most 10 hypotheses.'
