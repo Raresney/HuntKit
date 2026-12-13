@@ -1,10 +1,14 @@
-"""Run an investigation: the HTTP analyst, then the hypothesis agent.
+"""Run an investigation: the HTTP analyst, the hypothesis agent, and on request
+the Repeater drafter.
 
 The orchestrator owns the budget, the gateway and the record. Results are
 written under ``<workspace>/godmode/investigations/<id>/``:
 
     events.jsonl   one line per step (tool call, tool error, protocol error)
-    result.json    observations, hypotheses, what was dropped, usage
+    result.json    observations, hypotheses, draft ids, what was dropped, usage
+
+Drafts themselves are stored with the other drafts, under ``godmode/drafts/``,
+as ``proposed``: nothing reaches Burp until the operator approves one.
 """
 
 from __future__ import annotations
@@ -17,11 +21,19 @@ from typing import Any
 
 from ...core.workspace import Workspace
 from ...utils import filesystem as fs
+from ..drafts.store import save_drafts
 from ..traffic.store import load_endpoints, load_exchanges
 from .agent import AgentFailed, Event, run_agent
 from .budget import BudgetExceeded
 from .llm import AgentLLM, SendRefused
-from .roles import HTTP_ANALYST, HYPOTHESIS, check_hypotheses, check_observations
+from .roles import (
+    HTTP_ANALYST,
+    HYPOTHESIS,
+    REPEATER,
+    check_drafts,
+    check_hypotheses,
+    check_observations,
+)
 from .tools import Toolbox
 
 ROOT = ("godmode", "investigations")
@@ -42,6 +54,7 @@ class Investigation:
     error: str = ""
     observations: list[dict[str, Any]] = field(default_factory=list)
     hypotheses: list[dict[str, Any]] = field(default_factory=list)
+    drafts: list[str] = field(default_factory=list)
     dropped: list[str] = field(default_factory=list)
     usage: dict[str, int] = field(default_factory=dict)
 
@@ -55,12 +68,18 @@ def new_id() -> str:
 
 
 def run_investigation(
-    ws: Workspace, llm: AgentLLM, *, goal: str = "", on_event: Event | None = None
+    ws: Workspace,
+    llm: AgentLLM,
+    *,
+    goal: str = "",
+    drafts: bool = False,
+    on_event: Event | None = None,
 ) -> Investigation:
     endpoints = {ep.key for ep in load_endpoints(ws)}
     if not endpoints:
         raise NoTraffic(f"no imported traffic in '{ws.program}'")
-    exchange_ids = {ex.id for ex in load_exchanges(ws)}
+    exchanges = {ex.id: ex for ex in load_exchanges(ws)}
+    exchange_ids = set(exchanges)
 
     inv = Investigation(
         id=new_id(),
@@ -104,6 +123,9 @@ def run_investigation(
             hyp = check_hypotheses(hyp_raw, endpoints)
             inv.hypotheses = hyp.items
             inv.dropped += hyp.dropped
+
+        if drafts and inv.hypotheses:
+            _draft(ws, llm, inv, exchanges, focus, record)
         inv.status = "done"
     except (AgentFailed, BudgetExceeded, SendRefused) as exc:
         inv.status, inv.error = "stopped", str(exc)
@@ -111,6 +133,33 @@ def run_investigation(
         inv.usage = llm.budget.to_dict()
         fs.write_text(folder / "result.json", json.dumps(inv.to_dict(), indent=2) + "\n")
     return inv
+
+
+def _draft(
+    ws: Workspace,
+    llm: AgentLLM,
+    inv: Investigation,
+    exchanges: dict[str, Any],
+    focus: str,
+    record: Event,
+) -> None:
+    raw = run_agent(
+        REPEATER,
+        "Propose Repeater drafts that test the hypotheses." + focus,
+        {"hypotheses": json.dumps(inv.hypotheses, indent=2)},
+        llm,
+        Toolbox(ws, llm.gateway, REPEATER.tools),
+        on_event=record,
+    )
+    built, dropped = check_drafts(
+        raw,
+        exchanges,
+        investigation=inv.id,
+        created=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    )
+    saved = save_drafts(ws, llm.gateway, REPEATER.name, built)
+    inv.drafts = [d.id for d in saved.added]
+    inv.dropped += dropped + [f"draft refused by policy: {r}" for r in saved.refused]
 
 
 def list_investigations(ws: Workspace) -> list[dict[str, Any]]:

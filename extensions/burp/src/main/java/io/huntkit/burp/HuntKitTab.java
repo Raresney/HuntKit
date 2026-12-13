@@ -25,9 +25,11 @@ final class HuntKitTab extends JPanel {
     private final JLabel program = new JLabel("-");
     private final JLabel status = new JLabel("not connected");
     private final JLabel counters = new JLabel(" ");
+    private final JLabel draftStatus = new JLabel("approve drafts with `huntkit godmode drafts approve`");
     final JCheckBox live = new JCheckBox("Forward in-scope proxy traffic as it happens");
 
-    HuntKitTab(BridgeClient client, Forwarder forwarder, BiConsumer<String, String> savePrefs) {
+    HuntKitTab(BridgeClient client, Forwarder forwarder, Drafts drafts,
+               BiConsumer<String, String> savePrefs) {
         super(new BorderLayout());
         JPanel form = new JPanel(new GridBagLayout());
         form.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
@@ -48,7 +50,14 @@ final class HuntKitTab extends JPanel {
         row = addRow(form, c, row, "", buttons);
         row = addRow(form, c, row, "", live);
         row = addRow(form, c, row, "Status", status);
-        addRow(form, c, row, "Sent", counters);
+        row = addRow(form, c, row, "Sent", counters);
+
+        JButton fetch = new JButton("Fetch drafts");
+        JPanel draftRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        draftRow.add(fetch);
+        draftRow.add(draftStatus);
+        addRow(form, c, row, "Repeater", draftRow);
+        fetch.addActionListener(e -> fetchDrafts(drafts));
         add(form, BorderLayout.NORTH);
 
         load.addActionListener(e -> {
@@ -75,6 +84,21 @@ final class HuntKitTab extends JPanel {
         if (savedUrl != null && !savedUrl.isBlank()) {
             url.setText(savedUrl);
         }
+    }
+
+    private void fetchDrafts(Drafts drafts) {
+        draftStatus.setText("fetching...");
+        new Thread(() -> {
+            String msg;
+            try {
+                int n = drafts.fetchAll();
+                msg = n == 0 ? "no approved drafts" : n + " draft(s) opened in Repeater";
+            } catch (Exception ex) {
+                msg = "error: " + ex.getMessage();
+            }
+            String finalMsg = msg;
+            SwingUtilities.invokeLater(() -> draftStatus.setText(finalMsg));
+        }, "huntkit-drafts").start();
     }
 
     private void connect(BridgeClient client, BiConsumer<String, String> savePrefs) {

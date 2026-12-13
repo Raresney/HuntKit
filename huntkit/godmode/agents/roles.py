@@ -1,9 +1,11 @@
-"""The two first agents and the checks applied to what they return.
+"""The agents and the checks applied to what they return.
 
 Agent output is treated as a claim, not a fact: every endpoint key and exchange
 id it cites must exist in the workspace, or the item is dropped. Hypotheses
 can say Low or Medium confidence and nothing higher; raising confidence needs
-stored evidence, which is G5 work, and an agent cannot do it.
+stored evidence, which is G5 work, and an agent cannot do it. Repeater drafts
+must start from a stored exchange and pass the draft rules in
+``godmode/drafts/model.py``; a draft that breaks one is dropped with the reason.
 """
 
 from __future__ import annotations
@@ -11,6 +13,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from ..drafts.model import Draft, DraftError, build_draft
+from ..traffic.model import Exchange
 from .agent import AgentSpec
 
 HTTP_ANALYST = AgentSpec(
@@ -40,6 +44,29 @@ HYPOTHESIS = AgentSpec(
     ),
     tools=("get_endpoint", "get_exchanges", "list_signals"),
 )
+
+REPEATER = AgentSpec(
+    name="repeater",
+    instructions=(
+        "Role: Repeater drafter. You get hypotheses. For the strongest ones, propose "
+        "one HTTP request each that the operator can send from Burp Repeater to test "
+        "it. Every draft starts from a captured exchange (base_exchange, an id from "
+        "get_exchanges) and lists only what to change: method, path, query (name -> "
+        "value, null removes), headers (name -> value, null removes), body. Host, "
+        "scheme and port always stay those of the base exchange. Credential headers "
+        "(Authorization, Cookie, API keys) can be removed but never given a value. "
+        "Prefer the smallest change that tests the hypothesis; avoid PUT, PATCH and "
+        "DELETE unless the hypothesis needs them. "
+        'Final shape: {"drafts": [{"hypothesis": "<hypothesis title>", '
+        '"base_exchange": "<exchange id>", "title": "...", "rationale": "...", '
+        '"expect": "<response that would support the hypothesis>", '
+        '"changes": {"method": "...", "path": "...", "query": {}, "headers": {}, '
+        '"body": "..."}}]}. At most 8 drafts.'
+    ),
+    tools=("get_endpoint", "get_exchanges"),
+)
+
+MAX_DRAFTS = 8
 
 BUG_CLASSES = {"idor", "ssrf", "open-redirect", "xss", "sqli", "auth", "info-disclosure", "other"}
 CONFIDENCE = {"low", "medium"}
@@ -118,3 +145,47 @@ def check_hypotheses(result: dict[str, Any], endpoints: set[str]) -> Checked:
             }
         )
     return out
+
+
+def check_drafts(
+    result: dict[str, Any],
+    exchanges: dict[str, Exchange],
+    *,
+    investigation: str = "",
+    created: str = "",
+) -> tuple[list[Draft], list[str]]:
+    """Build the drafts the repeater agent proposed; drop and explain the rest."""
+    drafts: list[Draft] = []
+    dropped: list[str] = []
+    raw = result.get("drafts")
+    if not isinstance(raw, list):
+        return drafts, ["final answer has no drafts list"]
+    for item in raw[:MAX_DRAFTS]:
+        if not isinstance(item, dict):
+            dropped.append("draft is not an object")
+            continue
+        base = exchanges.get(str(item.get("base_exchange", "")))
+        if base is None:
+            dropped.append(f"draft cites unknown exchange {item.get('base_exchange')!r}")
+            continue
+        title = _text(item, "title")
+        if title is None:
+            dropped.append("draft without a title")
+            continue
+        try:
+            draft = build_draft(
+                base,
+                item.get("changes"),
+                title=title,
+                rationale=str(item.get("rationale", "")),
+                expect=str(item.get("expect", "")),
+                hypothesis=str(item.get("hypothesis", "")),
+                author=REPEATER.name,
+                investigation=investigation,
+                created=created,
+            )
+        except DraftError as exc:
+            dropped.append(f"draft {title!r}: {exc}")
+            continue
+        drafts.append(draft)
+    return drafts, dropped

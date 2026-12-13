@@ -387,8 +387,20 @@ Private track (this repo):
    Endpoint keys and exchange ids the agents cite are checked against the
    workspace and dropped when they do not exist. Hypotheses stop at medium
    confidence until G5 evidence exists. A call and token budget bounds each
-   investigation, and results go to `godmode/investigations/<id>/`. Agents
-   that act on traffic (Repeater drafts, replays) are next.
+   investigation, and results go to `godmode/investigations/<id>/`.
+
+6. G4, Repeater drafts. Done: `agents run --drafts` adds a third agent that
+   turns hypotheses into request drafts, and `huntkit godmode drafts
+   list|show|approve|reject` reviews them. A draft starts from a stored
+   exchange and may change only the method, path, query, headers and body.
+   Scheme, host and port stay those of the exchange, and credential headers
+   can be removed but not set. Saving a draft is `draft.create` (R0) and
+   handing it to Burp is `draft.deliver` (R1), both scoped to the draft's
+   host, so a scope change after approval still stops delivery. The bridge
+   gained `GET /v1/drafts/next` and `POST /v1/drafts/ack`, and the extension a
+   Fetch drafts button that opens each approved draft in Repeater. HuntKit
+   never sends a draft; the operator does, from Burp. Replays that HuntKit
+   sends itself belong to G5, with the evidence store.
 
 Later private milestones follow the feature catalog: G5 testing engine and
 evidence, G6 attack graph, G7 web dashboard.

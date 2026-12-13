@@ -63,6 +63,22 @@ final class BridgeClient {
         return check(http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)));
     }
 
+    /** GET /v1/drafts/next: the next approved draft, or {"id": null}. */
+    String nextDraft() throws IOException, InterruptedException {
+        HttpRequest req = request("/v1/drafts/next").GET().build();
+        return check(http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)));
+    }
+
+    /** POST /v1/drafts/ack: the draft is open in Repeater, mark it delivered. */
+    void ackDraft(String id) throws IOException, InterruptedException {
+        HttpRequest req = request("/v1/drafts/ack")
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(
+                        "{\"id\":" + Json.quote(id) + "}", StandardCharsets.UTF_8))
+                .build();
+        check(http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)));
+    }
+
     private HttpRequest.Builder request(String path) {
         if (!configured()) {
             throw new IllegalStateException("bridge not configured: load the session first");

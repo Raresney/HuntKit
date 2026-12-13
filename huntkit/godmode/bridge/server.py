@@ -1,8 +1,10 @@
 """The local bridge the Burp extension talks to.
 
-It is a small HTTP server with one job: accept requests and responses that
-Burp captured and feed them to the traffic engine, so they get the same
-redaction, scope check and endpoint inventory as a file import.
+It is a small HTTP server with two jobs. It accepts requests and responses
+that Burp captured and feeds them to the traffic engine, so they get the same
+redaction, scope check and endpoint inventory as a file import. And it hands
+approved Repeater drafts to the extension, one at a time, which opens each in
+a Repeater tab for the operator to send.
 
 Each guard below blocks a specific way in:
 
@@ -14,7 +16,7 @@ Each guard below blocks a specific way in:
   cross-site requests; the extension never sends one.
 - Bodies and batches have size limits, enforced before the body is read.
 
-The bridge only receives. It never sends traffic to a target.
+The bridge never sends traffic to a target, drafts included.
 """
 
 from __future__ import annotations
@@ -32,6 +34,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
 from ...core.workspace import Workspace
+from ..drafts.model import DraftError
+from ..drafts.store import mark_delivered, next_deliverable
 from ..traffic.importers import exchange_from_raw
 from ..traffic.store import ImportResult, import_exchanges
 
@@ -39,6 +43,7 @@ log = logging.getLogger("huntkit.godmode.bridge")
 
 API = "/v1"
 SOURCE = "burp-live"
+ACTOR = "burp-bridge"
 DEFAULT_PORT = 8765
 MAX_BODY = 16 * 1024 * 1024
 MAX_ITEMS = 500
@@ -94,6 +99,7 @@ class Stats:
     duplicates: int = 0
     out_of_scope: int = 0
     rejected: int = 0
+    drafts_delivered: int = 0
 
 
 class BridgeServer(ThreadingHTTPServer):
@@ -152,7 +158,7 @@ class BridgeServer(ThreadingHTTPServer):
             )
         # One writer at a time: the store rewrites its files on every import.
         with self._lock:
-            result = import_exchanges(self.ws, exchanges, actor="burp-bridge")
+            result = import_exchanges(self.ws, exchanges, actor=ACTOR)
             st = self.stats
             st.batches += 1
             st.received += len(items)
@@ -161,6 +167,25 @@ class BridgeServer(ThreadingHTTPServer):
             st.out_of_scope += result.out_of_scope
             st.rejected += len(errors)
         return result, errors
+
+    def next_draft(self) -> dict[str, Any]:
+        """The next approved draft, flat so the extension's tiny JSON reader copes."""
+        draft = next_deliverable(self.ws, self.ws.gateway(), ACTOR)
+        if draft is None:
+            return {"id": None}
+        return {
+            "id": draft.id,
+            "title": draft.title,
+            "url": draft.url,
+            "method": draft.method,
+            "unsafe": draft.unsafe,
+            "raw": draft.raw(),
+        }
+
+    def ack_draft(self, draft_id: str) -> None:
+        with self._lock:
+            mark_delivered(self.ws, self.ws.gateway(), ACTOR, draft_id)
+            self.stats.drafts_delivered += 1
 
 
 class BridgeHandler(BaseHTTPRequestHandler):
@@ -203,6 +228,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802 - http.server naming
         if not self._guard():
             return
+        if self.path == f"{API}/drafts/next":
+            self._send(200, self.server.next_draft())
+            return
         if self.path != f"{API}/session":
             self._send(404, {"error": "not found"})
             return
@@ -232,7 +260,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
         # Read the body before any other answer, so the client is never cut off
         # mid-upload (Windows resets connections that close with unread data).
         raw = self.rfile.read(length)
-        if self.path != f"{API}/exchanges":
+        if self.path not in (f"{API}/exchanges", f"{API}/drafts/ack"):
             self._send(404, {"error": "not found"})
             return
         if "application/json" not in self.headers.get("Content-Type", "").lower():
@@ -242,6 +270,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
             doc = json.loads(raw)
         except ValueError:
             self._send(400, {"error": "body is not JSON"})
+            return
+        if self.path == f"{API}/drafts/ack":
+            self._ack(doc)
             return
         items = doc.get("items") if isinstance(doc, dict) else None
         if not isinstance(items, list):
@@ -263,3 +294,15 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 "endpoints": result.endpoints,
             },
         )
+
+    def _ack(self, doc: Any) -> None:
+        draft_id = doc.get("id") if isinstance(doc, dict) else None
+        if not isinstance(draft_id, str):
+            self._send(400, {"error": 'expected {"id": "<draft id>"}'})
+            return
+        try:
+            self.server.ack_draft(draft_id)
+        except DraftError as exc:
+            self._send(409, {"error": str(exc)})
+            return
+        self._send(200, {"id": draft_id, "status": "delivered"})

@@ -2,6 +2,7 @@ package io.huntkit.burp;
 
 import burp.api.montoya.BurpExtension;
 import burp.api.montoya.MontoyaApi;
+import burp.api.montoya.http.HttpService;
 import burp.api.montoya.http.message.HttpRequestResponse;
 import burp.api.montoya.http.message.requests.HttpRequest;
 import burp.api.montoya.http.message.responses.HttpResponse;
@@ -21,8 +22,9 @@ import javax.swing.JMenuItem;
  *
  * <p>Two ways in: "Send to HuntKit" on selected items anywhere Burp shows
  * requests, and an opt-in switch that forwards in-scope proxy traffic as it
- * happens. The extension only reads and forwards; it never sends a request
- * to a target.
+ * happens. One way out: "Fetch drafts" opens the Repeater drafts the operator
+ * approved in HuntKit. The extension never sends a request to a target; the
+ * operator sends drafts from Repeater by hand.
  */
 public final class HuntKitExtension implements BurpExtension {
     private static final String PREF_URL = "huntkit.bridge.url";
@@ -33,7 +35,11 @@ public final class HuntKitExtension implements BurpExtension {
         BridgeClient client = new BridgeClient();
         Forwarder forwarder = new Forwarder(client, api.logging()::logToError);
 
-        HuntKitTab tab = new HuntKitTab(client, forwarder,
+        Drafts drafts = new Drafts(client, (host, port, secure, raw, name) ->
+                api.repeater().sendToRepeater(
+                        HttpRequest.httpRequest(HttpService.httpService(host, port, secure), raw), name));
+
+        HuntKitTab tab = new HuntKitTab(client, forwarder, drafts,
                 (url, ignored) -> api.persistence().preferences().setString(PREF_URL, url));
         tab.restore(api.persistence().preferences().getString(PREF_URL));
         api.userInterface().registerSuiteTab("HuntKit", tab);

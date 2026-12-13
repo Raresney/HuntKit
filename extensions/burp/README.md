@@ -59,6 +59,20 @@ Load the jar in Burp under Extensions → Installed → Add, with type Java.
 5. Read the results with `huntkit godmode traffic endpoints -p acme` and
    `huntkit godmode traffic params -p acme`.
 
+6. Optional: let the agents propose Repeater drafts, then review them.
+
+   ```bash
+   huntkit godmode agents run -p acme --drafts
+   huntkit godmode drafts list -p acme
+   huntkit godmode drafts show DR-xxxxxxxxxx -p acme
+   huntkit godmode drafts approve DR-xxxxxxxxxx -p acme
+   ```
+
+   In the HuntKit tab, click Fetch drafts. Each approved draft opens in its
+   own Repeater tab, named after the draft. The extension does not send it.
+   Headers that were redacted at import still read `[REDACTED]`, so put your
+   session values in before you send.
+
 ## Protocol
 
 The bridge listens on loopback only. Every call carries
@@ -73,3 +87,9 @@ carries an `Origin` header, so a web page in a browser cannot reach it.
   `request` and `response` are base64 raw HTTP messages. The limits are
   16 MiB per body and 500 items per batch. The extension cuts responses at
   1 MiB.
+- `GET /v1/drafts/next` returns the oldest approved draft whose host is still
+  in scope, as `{"id", "title", "url", "method", "unsafe", "raw"}`, or
+  `{"id": null}` when none is waiting. `raw` is the HTTP/1.1 request text.
+- `POST /v1/drafts/ack` takes `{"id": "<draft id>"}` once the draft is open in
+  Repeater and marks it delivered. A draft that was never acknowledged stays
+  approved and comes back on the next fetch.

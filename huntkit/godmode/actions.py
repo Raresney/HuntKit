@@ -17,9 +17,21 @@ TRAFFIC_STORE = "traffic.store"
 # The target is the tool name, not a program asset, so scope does not apply.
 AGENT_READ = "agent.read"
 
+# Save a proposed Repeater draft. Offline, but scoped to the draft's host so a
+# draft for a host the program does not cover is never stored.
+DRAFT_CREATE = "draft.create"
+
+# Hand an approved draft to Burp Repeater through the bridge. HuntKit still
+# sends nothing to the target: the operator sends the request from Burp. R1
+# because the request is now one click from the target, and scope is checked
+# again at delivery in case it changed after approval.
+DRAFT_DELIVER = "draft.deliver"
+
 GODMODE_ACTIONS: dict[str, Risk] = {
     TRAFFIC_STORE: Risk.R0,
     AGENT_READ: Risk.R0,
+    DRAFT_CREATE: Risk.R0,
+    DRAFT_DELIVER: Risk.R1,
 }
 _UNSCOPED = {AGENT_READ}
 
