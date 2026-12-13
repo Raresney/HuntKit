@@ -27,11 +27,24 @@ DRAFT_CREATE = "draft.create"
 # again at delivery in case it changed after approval.
 DRAFT_DELIVER = "draft.deliver"
 
+# Open a finding in the evidence store. Offline, scoped to the finding's host.
+FINDING_CREATE = "finding.create"
+
+# Store a captured request and response as evidence for a finding. Offline:
+# the operator already sent the request, from Burp. Scoped to the item's host.
+EVIDENCE_STORE = "evidence.store"
+
+# Record the operator's verdict on a finding. Offline, scoped to its host.
+FINDING_VERDICT = "finding.verdict"
+
 GODMODE_ACTIONS: dict[str, Risk] = {
     TRAFFIC_STORE: Risk.R0,
     AGENT_READ: Risk.R0,
     DRAFT_CREATE: Risk.R0,
     DRAFT_DELIVER: Risk.R1,
+    FINDING_CREATE: Risk.R0,
+    EVIDENCE_STORE: Risk.R0,
+    FINDING_VERDICT: Risk.R0,
 }
 _UNSCOPED = {AGENT_READ}
 

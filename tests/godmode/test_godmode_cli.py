@@ -39,9 +39,16 @@ def test_status_shows_edition_and_catalog(home):
     assert "God Mode" in out
     assert __version__ in out
     assert GODMODE_VERSION in out
-    for feature_id in ("godmode_core", "http_intel", "licensing", "burp_bridge", "ai_agents"):
+    for feature_id in (
+        "godmode_core",
+        "http_intel",
+        "licensing",
+        "burp_bridge",
+        "ai_agents",
+        "evidence_engine",
+    ):
         assert feature_id in out
-    assert "5/9" in out
+    assert "6/9" in out
 
 
 def test_status_warns_on_old_core(home, monkeypatch):

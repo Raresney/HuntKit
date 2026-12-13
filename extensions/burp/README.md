@@ -73,6 +73,20 @@ Load the jar in Burp under Extensions → Installed → Add, with type Java.
    Headers that were redacted at import still read `[REDACTED]`, so put your
    session values in before you send.
 
+7. Optional: keep what you sent as evidence. In Repeater, right-click the
+   request and choose Save item, once for the original request and once for
+   your test. Then open a finding and add both:
+
+   ```bash
+   huntkit godmode evidence new --draft DR-xxxxxxxxxx -p acme
+   huntkit godmode evidence add HK-0001 original.xml --kind baseline -p acme
+   huntkit godmode evidence add HK-0001 test.xml --kind test -p acme
+   huntkit godmode evidence show HK-0001 -p acme
+   ```
+
+   Both files are redacted before they are stored, response bodies included.
+   `huntkit godmode evidence criteria` lists what each confidence level needs.
+
 ## Protocol
 
 The bridge listens on loopback only. Every call carries

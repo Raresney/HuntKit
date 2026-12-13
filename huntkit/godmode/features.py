@@ -92,8 +92,12 @@ FEATURES: tuple[Feature, ...] = (
     Feature(
         id="evidence_engine",
         title="Evidence intelligence",
-        summary="Redacted, hashed, timestamped evidence per finding with a timeline.",
+        summary=(
+            "Findings with redacted, hashed evidence, a timeline from the audit log, "
+            "and a confidence level derived from the evidence."
+        ),
         milestone="G5",
+        status=FeatureStatus.AVAILABLE,
     ),
     Feature(
         id="attack_graph",

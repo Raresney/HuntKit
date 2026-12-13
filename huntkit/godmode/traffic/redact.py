@@ -132,3 +132,49 @@ def redact_value(name: str, value: str, counter: Counter | None = None) -> str:
             counter.add()
         return MASK
     return scrub_text(value, counter)
+
+
+# A JSON string member: "key": "value". Keys are short; values may hold escapes.
+_JSON_MEMBER = re.compile(r'"([^"\\]{1,64})"(\s*:\s*)"((?:[^"\\]|\\.)*)"')
+_INPUT_TAG = re.compile(r"<input\b[^>]*>", re.IGNORECASE)
+_ATTR_NAME = re.compile(r"""\bname\s*=\s*["']([^"']{1,64})["']""", re.IGNORECASE)
+_ATTR_VALUE = re.compile(r"""(\bvalue\s*=\s*)(["'])([^"']*)\2""", re.IGNORECASE)
+
+
+def _json_member(counter: Counter | None) -> Callable[[re.Match[str]], str]:
+    def _sub(m: re.Match[str]) -> str:
+        if not m.group(3) or not is_sensitive_name(m.group(1)):
+            return m.group(0)
+        if counter is not None:
+            counter.add()
+        return f'"{m.group(1)}"{m.group(2)}"{MASK}"'
+
+    return _sub
+
+
+def _input_tag(counter: Counter | None) -> Callable[[re.Match[str]], str]:
+    def _sub(m: re.Match[str]) -> str:
+        tag = m.group(0)
+        name = _ATTR_NAME.search(tag)
+        value = _ATTR_VALUE.search(tag)
+        if not name or not value or not value.group(3) or not is_sensitive_name(name.group(1)):
+            return tag
+        if counter is not None:
+            counter.add()
+        return tag[: value.start(3)] + MASK + tag[value.end(3) :]
+
+    return _sub
+
+
+def scrub_body(text: str, counter: Counter | None = None) -> str:
+    """Redact a response body kept as evidence.
+
+    On top of the secret catalog it masks JSON string members and HTML form
+    inputs whose name looks like a credential, such as ``"access_token"`` or a
+    hidden ``csrf_token`` field. Bodies are otherwise kept as they came.
+    """
+    if not text:
+        return text
+    text = _JSON_MEMBER.sub(_json_member(counter), text)
+    text = _INPUT_TAG.sub(_input_tag(counter), text)
+    return scrub_text(text, counter)

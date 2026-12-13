@@ -86,6 +86,7 @@ def test_only_the_skeleton_is_available_in_g0():
         "licensing",
         "burp_bridge",
         "ai_agents",
+        "evidence_engine",
     ]
     core = get_feature("godmode_core")
     assert core is not None and core.available
