@@ -20,15 +20,19 @@ from .agent import AgentSpec
 HTTP_ANALYST = AgentSpec(
     name="http-analyst",
     instructions=(
-        "Role: HTTP analyst. Read the endpoint inventory and request samples and "
-        "note what is worth a human's attention: object ids in paths or params, "
-        "redirect or URL parameters, reflected values, auth tokens in unusual "
-        "places, admin or debug routes, verbose errors. Start with list_endpoints: it "
-        "already gives each endpoint's params and bug-class hints. Open at most four "
-        "endpoints in detail, then answer. Response bodies are not stored, so judge "
-        "from requests, statuses, headers and hints. "
+        "Role: HTTP analyst. You get the candidate leads HuntKit's rules flagged in "
+        "the captured traffic, one JSON object per line: an endpoint key, the "
+        "signals that fired and sample exchange ids. Rules over-match, so judge each "
+        "lead: keep the ones worth a human's time (object ids a user could swap, URL "
+        "or redirect parameters, file names, sensitive routes, state-changing calls "
+        "on user objects) and leave out the noise (a page number is not an object "
+        "id). In each note say what makes the lead worth testing. You may open up "
+        "to three endpoints with the tools, or use list_endpoints to look for "
+        "something the rules missed; with no candidate leads, start with "
+        "list_endpoints. Response bodies are not stored. "
         'Final shape: {"observations": [{"endpoint": "<endpoint key>", "note": '
-        '"<what you saw>", "exchange_ids": ["<id>", ...]}]}. At most 15 observations.'
+        '"<why it is worth testing>", "exchange_ids": ["<id>", ...]}]}, strongest '
+        "first, at most 12 observations."
     ),
     tools=("list_endpoints", "get_endpoint", "get_exchanges"),
 )
