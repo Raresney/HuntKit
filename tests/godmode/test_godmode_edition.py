@@ -88,6 +88,7 @@ def test_only_the_skeleton_is_available_in_g0():
         "ai_agents",
         "advanced_testing",
         "evidence_engine",
+        "attack_graph",
     ]
     core = get_feature("godmode_core")
     assert core is not None and core.available

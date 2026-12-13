@@ -106,8 +106,12 @@ FEATURES: tuple[Feature, ...] = (
     Feature(
         id="attack_graph",
         title="Attack graph",
-        summary="Graph of hosts, endpoints, parameters, findings, and evidence.",
+        summary=(
+            "Graph of hosts, endpoints, parameters, signals, leads, findings and "
+            "evidence, with attack paths ranked by stage and DOT/Mermaid export."
+        ),
         milestone="G6",
+        status=FeatureStatus.AVAILABLE,
     ),
     Feature(
         id="web_dashboard",
