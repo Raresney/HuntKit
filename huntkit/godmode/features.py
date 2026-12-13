@@ -116,8 +116,12 @@ FEATURES: tuple[Feature, ...] = (
     Feature(
         id="web_dashboard",
         title="Web dashboard",
-        summary="Investigation UI: assets, traffic, findings, agents, graph, evidence.",
+        summary=(
+            "Read-only local web view: overview, attack paths, graph, findings with "
+            "plans and evidence, traffic, agents."
+        ),
         milestone="G7",
+        status=FeatureStatus.AVAILABLE,
     ),
 )
 

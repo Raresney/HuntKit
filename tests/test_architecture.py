@@ -56,6 +56,10 @@ ALLOWED: dict[str, str] = {
         "loopback-only listener for the Burp extension; it receives traffic Burp "
         "already captured and sends nothing to a target"
     ),
+    "godmode/dashboard/server.py": (
+        "loopback-only, read-only web view of one workspace; it answers GET "
+        "requests from the operator's browser and sends nothing to a target"
+    ),
 }
 
 

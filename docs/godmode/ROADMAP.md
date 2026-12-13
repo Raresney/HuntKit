@@ -466,7 +466,21 @@ Private track (this repo):
     labels come from traffic and agents, so each format escapes them. The
     interactive view belongs to G7.
 
-Later private milestones follow the feature catalog: G7 web dashboard.
+12. G7, web dashboard, read-only first slice. Done: `huntkit godmode
+    dashboard`. A local web view of one workspace: overview, attack paths,
+    the graph drawn in columns with a node panel, findings with plan,
+    evidence (redacted request and response), verdict and timeline, traffic
+    endpoints with parameter hints, agent investigations and drafts. The
+    server binds loopback only and serves GET and HEAD only. The CLI prints a
+    `/?t=<token>` link that sets an HttpOnly, SameSite=Strict cookie and
+    redirects so the token leaves the address bar. It checks the `Host`
+    header, refuses foreign `Origin` and cross-site `Sec-Fetch-Site`, and
+    sends a strict Content-Security-Policy with no inline script. The page
+    code writes workspace text as text, never as markup. Actions from the
+    browser (approving drafts, verdicts, plan steps) are a later slice; the
+    CLI stays the way to change anything.
+
+Every row of the feature catalog is now available.
 
 Public track (`HuntKit`), merged into Pro as each piece lands:
 

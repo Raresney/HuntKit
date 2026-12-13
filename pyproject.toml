@@ -51,7 +51,7 @@ Issues = "https://github.com/Raresney/HuntKit/issues"
 include = ["huntkit*"]
 
 [tool.setuptools.package-data]
-huntkit = ["py.typed", "data/**/*"]
+huntkit = ["py.typed", "data/**/*", "godmode/dashboard/static/*"]
 
 # ---- tooling -------------------------------------------------------------
 [tool.ruff]
