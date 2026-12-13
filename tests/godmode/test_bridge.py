@@ -1,6 +1,7 @@
 import base64
 import http.client
 import json
+import socket
 import threading
 
 import pytest
@@ -124,6 +125,32 @@ def test_request_validation(bridge):
     assert call(bridge, "POST", "/v1/exchanges", {"items": "x"})[0] == 400
     assert call(bridge, "POST", "/v1/exchanges", [1])[0] == 400
     assert call(bridge, "POST", "/v1/exchanges", {"items": [LOGIN] * 4})[0] == 413
+
+
+def _headers_only(bridge, length: int, body: bytes = b"", *, half_close: bool = False):
+    conn = http.client.HTTPConnection("127.0.0.1", bridge.port, timeout=5)
+    conn.putrequest("POST", "/v1/exchanges", skip_accept_encoding=True)
+    conn.putheader("Authorization", f"Bearer {TOKEN}")
+    conn.putheader("Content-Type", "application/json")
+    conn.putheader("Content-Length", str(length))
+    conn.endheaders(body or None)
+    if half_close:
+        conn.sock.shutdown(socket.SHUT_WR)
+    resp = conn.getresponse()
+    status = resp.status
+    conn.close()
+    return status
+
+
+def test_oversized_bodies_get_a_413_not_a_reset(bridge, monkeypatch):
+    for _ in range(20):  # the reset was a race; repeat to catch it
+        assert call(bridge, "POST", "/v1/exchanges", raw=b"x" * 5000)[0] == 413
+    # past the drain limit nothing is read; the client sent no body here
+    assert _headers_only(bridge, 10**9) == 413
+    # a client that stops sending early, or not at all, still gets its answer
+    assert _headers_only(bridge, 5000, b"x" * 100, half_close=True) == 413
+    monkeypatch.setattr(srv_mod, "DRAIN_TIMEOUT", 0.2)
+    assert _headers_only(bridge, 5000) == 413
 
 
 def test_missing_content_length(bridge):

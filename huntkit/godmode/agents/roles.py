@@ -20,12 +20,19 @@ from .agent import AgentSpec
 HTTP_ANALYST = AgentSpec(
     name="http-analyst",
     instructions=(
-        "Role: HTTP analyst. Read the endpoint inventory and request samples and "
-        "note what is worth a human's attention: object ids in paths or params, "
-        "redirect or URL parameters, reflected values, auth tokens in unusual "
-        "places, admin or debug routes, verbose errors. Start with list_endpoints. "
+        "Role: HTTP analyst. You get the candidate leads HuntKit's rules flagged in "
+        "the captured traffic, one JSON object per line: an endpoint key, the "
+        "signals that fired and sample exchange ids. Rules over-match, so judge each "
+        "lead: keep the ones worth a human's time (object ids a user could swap, URL "
+        "or redirect parameters, file names, sensitive routes, state-changing calls "
+        "on user objects) and leave out the noise (a page number is not an object "
+        "id). In each note say what makes the lead worth testing. You may open up "
+        "to three endpoints with the tools, or use list_endpoints to look for "
+        "something the rules missed; with no candidate leads, start with "
+        "list_endpoints. Response bodies are not stored. "
         'Final shape: {"observations": [{"endpoint": "<endpoint key>", "note": '
-        '"<what you saw>", "exchange_ids": ["<id>", ...]}]}. At most 15 observations.'
+        '"<why it is worth testing>", "exchange_ids": ["<id>", ...]}]}, strongest '
+        "first, at most 12 observations."
     ),
     tools=("list_endpoints", "get_endpoint", "get_exchanges"),
 )
@@ -36,8 +43,9 @@ HYPOTHESIS = AgentSpec(
         "Role: hypothesis writer. You get the analyst's observations. Turn the "
         "strongest into testable hypotheses mapped to a bug class (idor, ssrf, "
         "open-redirect, xss, sqli, auth, info-disclosure, other). Each must name a "
-        "concrete next check the operator can run by hand. Use tools to confirm an "
-        "endpoint detail when you need to. Confidence is low or medium only. "
+        "concrete next check the operator can run by hand. The observations already "
+        "name the endpoints; use a tool only to settle a real doubt, three calls at "
+        "most, then answer. Confidence is low or medium only. "
         'Final shape: {"hypotheses": [{"title": "...", "bug_class": "...", '
         '"endpoint": "<endpoint key>", "rationale": "...", "next_check": "...", '
         '"confidence": "low|medium"}]}. At most 10 hypotheses.'

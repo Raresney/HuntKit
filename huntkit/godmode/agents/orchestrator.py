@@ -25,7 +25,8 @@ from ..drafts.store import save_drafts
 from ..traffic.store import load_endpoints, load_exchanges
 from .agent import AgentFailed, Event, run_agent
 from .budget import BudgetExceeded
-from .llm import AgentLLM, SendRefused
+from .leads import candidate_leads
+from .llm import AgentLLM, ModelCallFailed, SendRefused
 from .roles import (
     HTTP_ANALYST,
     HYPOTHESIS,
@@ -75,11 +76,13 @@ def run_investigation(
     drafts: bool = False,
     on_event: Event | None = None,
 ) -> Investigation:
-    endpoints = {ep.key for ep in load_endpoints(ws)}
+    inventory = load_endpoints(ws)
+    endpoints = {ep.key for ep in inventory}
     if not endpoints:
         raise NoTraffic(f"no imported traffic in '{ws.program}'")
     exchanges = {ex.id: ex for ex in load_exchanges(ws)}
     exchange_ids = set(exchanges)
+    leads = candidate_leads(inventory, exchanges.values())
 
     inv = Investigation(
         id=new_id(),
@@ -102,8 +105,10 @@ def run_investigation(
     try:
         analyst = run_agent(
             HTTP_ANALYST,
-            "Survey the captured traffic and report observations." + focus,
-            {},
+            "Judge the candidate leads and report observations." + focus,
+            {"candidate leads": "\n".join(json.dumps(lead.to_dict()) for lead in leads)}
+            if leads
+            else {},
             llm,
             Toolbox(ws, llm.gateway, HTTP_ANALYST.tools),
             on_event=record,
@@ -127,7 +132,7 @@ def run_investigation(
         if drafts and inv.hypotheses:
             _draft(ws, llm, inv, exchanges, focus, record)
         inv.status = "done"
-    except (AgentFailed, BudgetExceeded, SendRefused) as exc:
+    except (AgentFailed, BudgetExceeded, SendRefused, ModelCallFailed) as exc:
         inv.status, inv.error = "stopped", str(exc)
     finally:
         inv.usage = llm.budget.to_dict()

@@ -56,6 +56,10 @@ ALLOWED: dict[str, str] = {
         "loopback-only listener for the Burp extension; it receives traffic Burp "
         "already captured and sends nothing to a target"
     ),
+    "godmode/agents/local.py": (
+        "agent calls to a local Ollama model; AgentLLM clears every one with "
+        "ai.local_send before it is made"
+    ),
     "godmode/dashboard/server.py": (
         "loopback-only, read-only web view of one workspace; it answers GET "
         "requests from the operator's browser and sends nothing to a target"

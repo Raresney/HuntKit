@@ -52,6 +52,10 @@ ACTOR = "burp-bridge"
 DEFAULT_PORT = 8765
 MAX_BODY = 16 * 1024 * 1024
 MAX_ITEMS = 500
+# An oversized body up to this size is read and dropped before the 413, so the
+# client gets the answer instead of a reset; past it the connection is cut.
+DRAIN_LIMIT = 1024 * 1024
+DRAIN_TIMEOUT = 2.0
 
 
 class BridgeError(ValueError):
@@ -268,6 +272,24 @@ class BridgeHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def _drain(self, length: int) -> None:
+        """Read and drop a refused body, so closing does not reset the connection.
+
+        Windows answers a close with unread data by a reset, and the client then
+        sees an aborted connection instead of the 413. Bounded in size and time.
+        """
+        if not 0 < length <= DRAIN_LIMIT:
+            return
+        self.connection.settimeout(DRAIN_TIMEOUT)
+        try:
+            while length > 0:
+                chunk = self.rfile.read(min(length, 65536))
+                if not chunk:
+                    return
+                length -= len(chunk)
+        except OSError:
+            return
+
     def _guard(self) -> bool:
         """Run the checks every request must pass; answer and return False if one fails."""
         if self.headers.get("Host", "").lower() not in self.server.allowed_hosts():
@@ -319,6 +341,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             self._send(411, {"error": "Content-Length required"}, close=True)
             return
         if length < 0 or length > self.server.max_body:
+            self._drain(length)
             self._send(413, {"error": f"body over {self.server.max_body} bytes"}, close=True)
             return
         # Read the body before any other answer, so the client is never cut off

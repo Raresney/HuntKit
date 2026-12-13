@@ -11,16 +11,21 @@ from __future__ import annotations
 
 import hashlib
 
-from ...ai.providers import Provider
+from ...ai.providers import OllamaProvider, Provider
 from ...core.config import Config
 from ...policy import ActionRequest, Gateway
 from .budget import Budget
+from .local import NUM_CTX, ollama_chat
 
 APPROVAL_TTL = 120.0
 
 
 class SendRefused(RuntimeError):
     """The gateway refused a model call. Nothing was sent."""
+
+
+class ModelCallFailed(RuntimeError):
+    """The model call was cleared but failed (timeout, server down, empty reply)."""
 
 
 class AgentLLM:
@@ -33,6 +38,7 @@ class AgentLLM:
         *,
         model: str,
         cloud_consent: bool = False,
+        num_ctx: int = NUM_CTX,
     ) -> None:
         self.provider = provider
         self.config = config
@@ -40,6 +46,7 @@ class AgentLLM:
         self.budget = budget
         self.model = model
         self.cloud_consent = cloud_consent
+        self.num_ctx = num_ctx
 
     @property
     def endpoint(self) -> str:
@@ -65,13 +72,18 @@ class AgentLLM:
         if not decision.allowed:
             raise SendRefused(f"model call refused: {decision.reason}")
         try:
-            reply = self.provider.complete(system, prompt, model=self.model, config=self.config)
-        except Exception:
+            reply = self._send(system, prompt)
+        except Exception as exc:
             self.gateway.report(request, "error")
-            raise
+            raise ModelCallFailed(f"model call failed: {exc}") from exc
         finally:
             if decision.approval_id:
                 self.gateway.approvals.revoke(decision.approval_id)
         self.gateway.report(request, "sent")
         self.budget.charge(system, prompt, reply)
         return reply
+
+    def _send(self, system: str, prompt: str) -> str:
+        if isinstance(self.provider, OllamaProvider):
+            return ollama_chat(self.config, self.model, system, prompt, num_ctx=self.num_ctx)
+        return self.provider.complete(system, prompt, model=self.model, config=self.config)

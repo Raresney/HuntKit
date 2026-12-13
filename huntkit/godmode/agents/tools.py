@@ -175,6 +175,9 @@ TOOLS: dict[str, Tool] = {
 
 
 def _validate(tool: Tool, args: dict[str, Any]) -> None:
+    # small models often send null for an optional argument they do not use
+    for name in [n for n, v in args.items() if v is None and n not in tool.required]:
+        del args[name]
     unknown = sorted(set(args) - set(tool.params))
     if unknown:
         raise ToolError(f"{tool.name}: unknown argument(s) {', '.join(unknown)}")
@@ -200,6 +203,7 @@ class Toolbox:
         tool = self.tools.get(name)
         if tool is None:
             raise ToolError(f"unknown tool {name!r}; available: {', '.join(self.tools)}")
+        args = dict(args)
         _validate(tool, args)
         request = ActionRequest(actor, AGENT_READ, name, {"tool": name, "args": args})
         decision = self.gateway.check(request)

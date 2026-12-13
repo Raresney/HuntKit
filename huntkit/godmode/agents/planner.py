@@ -35,7 +35,7 @@ from ..evidence.plan import BASELINE_ACTION, MAX_STEPS
 from ..evidence.store import ensure_plan_slot, propose_plan
 from .agent import AgentFailed, Event, run_agent
 from .budget import BudgetExceeded
-from .llm import AgentLLM, SendRefused
+from .llm import AgentLLM, ModelCallFailed, SendRefused
 from .roles import PLANNER
 from .tools import Toolbox
 
@@ -72,6 +72,22 @@ def _baseline(item: dict[str, Any] | None = None) -> dict[str, Any]:
     }
 
 
+def _split(raw: list[Any]) -> list[Any]:
+    """Split a step that cites both a draft and a playbook check into two steps.
+
+    Small models often pair a draft with the checklist item it serves. Each
+    half is then checked on its own like any other step.
+    """
+    out: list[Any] = []
+    for item in raw:
+        if isinstance(item, dict) and item.get("draft") and item.get("playbook"):
+            out.append({k: v for k, v in item.items() if k not in ("playbook", "check")})
+            out.append({k: v for k, v in item.items() if k != "draft"})
+        else:
+            out.append(item)
+    return out
+
+
 def compose(result: dict[str, Any], drafts: dict[str, Draft]) -> Composed:
     """Turn the planner's answer into plan rows; drop and explain the rest."""
     out = Composed()
@@ -81,7 +97,7 @@ def compose(result: dict[str, Any], drafts: dict[str, Draft]) -> Composed:
         return out
     baseline: dict[str, Any] | None = None
     seen: set[tuple[str, str, int]] = set()
-    for item in raw[: MAX_STEPS * 2]:
+    for item in _split(raw[: MAX_STEPS * 2]):
         if not isinstance(item, dict):
             out.dropped.append("step is not an object")
             continue
@@ -91,9 +107,6 @@ def compose(result: dict[str, Any], drafts: dict[str, Draft]) -> Composed:
             continue
         draft_id = str(item.get("draft") or "").strip()
         book_id = str(item.get("playbook") or "").strip().lower()
-        if draft_id and book_id:
-            out.dropped.append("step cites both a draft and a playbook check")
-            continue
         expect, refute = _line(item, "expect"), _line(item, "refute")
         row: dict[str, Any]
         key: tuple[str, str, int]
@@ -266,7 +279,7 @@ def run_planner(
             )
             run.steps = [s.id for s in plan.steps]
             run.status = "done"
-    except (AgentFailed, BudgetExceeded, SendRefused, EvidenceError) as exc:
+    except (AgentFailed, BudgetExceeded, SendRefused, ModelCallFailed, EvidenceError) as exc:
         run.status, run.error = "stopped", str(exc)
     finally:
         run.usage = llm.budget.to_dict()
