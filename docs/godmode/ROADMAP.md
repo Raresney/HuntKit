@@ -402,6 +402,23 @@ Private track (this repo):
    never sends a draft; the operator does, from Burp. Replays that HuntKit
    sends itself belong to G5, with the evidence store.
 
+7. G5, evidence store, first slice. Done: `huntkit godmode evidence
+   new|add|list|show|timeline|verdict|verify|criteria`. A finding (`HK-NNNN`)
+   is opened by the operator, by hand or from a Repeater draft, and lives in
+   `<workspace>/evidence/HK-NNNN/`. Evidence comes from Burp "Save items"
+   exports of requests the operator already sent: each pair is redacted like a
+   traffic import, the response body is kept after a stricter scrub (credential
+   JSON members and form inputs), and both files get a SHA-256. The timeline is
+   built from `audit.jsonl`. Confidence is never stored: Low with no intact
+   evidence, Medium with any intact item, High with a baseline and a test item
+   whose responses differ, Confirmed only when the operator's confirmed verdict
+   names an indicator found in a test response and in no baseline. Changed files
+   drop out and flag the finding. Opening, storing and verdicts are
+   `finding.create`, `evidence.store` and `finding.verdict` (R0, scoped), and
+   agents cannot record a verdict. Replays that HuntKit sends itself are the
+   next slice, once there is a design for supplying credentials without storing
+   them.
+
 Later private milestones follow the feature catalog: G5 testing engine and
 evidence, G6 attack graph, G7 web dashboard.
 

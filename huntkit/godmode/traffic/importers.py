@@ -12,6 +12,7 @@ import base64
 import binascii
 import json
 import xml.etree.ElementTree as ET  # nosec B405
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -91,7 +92,21 @@ def exchange_from_raw(
     )
 
 
-def parse_burp(data: str) -> list[Exchange]:
+@dataclass(frozen=True)
+class BurpItem:
+    """One raw item from a Burp "Save items" export, before redaction."""
+
+    url: str
+    request: str
+    response: str
+    method: str
+    status: int | None
+    mime: str
+    length: int | None
+
+
+def burp_items(data: str) -> list[BurpItem]:
+    """The raw items of a Burp export. Callers must redact before storing."""
     if "<!ENTITY" in data.upper():
         raise TrafficImportError("refusing Burp XML that declares entities")
     try:
@@ -99,7 +114,7 @@ def parse_burp(data: str) -> list[Exchange]:
     except ET.ParseError as exc:
         raise TrafficImportError(f"invalid Burp XML: {exc}") from exc
 
-    out: list[Exchange] = []
+    out: list[BurpItem] = []
     for item in root.iter("item"):
         url = (item.findtext("url") or "").strip()
         req_el = item.find("request")
@@ -113,18 +128,33 @@ def parse_burp(data: str) -> list[Exchange]:
         status_text = (item.findtext("status") or "").strip()
         length_text = (item.findtext("responselength") or "").strip()
         out.append(
-            exchange_from_raw(
-                BURP,
-                url,
-                raw_req,
-                raw_resp,
+            BurpItem(
+                url=url,
+                request=raw_req,
+                response=raw_resp,
                 method=(item.findtext("method") or "").strip(),
                 status=int(status_text) if status_text.isdigit() else None,
                 mime=(item.findtext("mimetype") or "").strip(),
-                response_length=int(length_text) if length_text.isdigit() else None,
+                length=int(length_text) if length_text.isdigit() else None,
             )
         )
     return out
+
+
+def parse_burp(data: str) -> list[Exchange]:
+    return [
+        exchange_from_raw(
+            BURP,
+            it.url,
+            it.request,
+            it.response,
+            method=it.method,
+            status=it.status,
+            mime=it.mime,
+            response_length=it.length,
+        )
+        for it in burp_items(data)
+    ]
 
 
 def _har_headers(items: Any) -> Headers:
