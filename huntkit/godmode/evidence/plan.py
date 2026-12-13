@@ -31,6 +31,11 @@ STEP_STATUSES = (TODO, DONE, SKIPPED)
 
 MAX_STEPS = 12
 
+BASELINE_ACTION = (
+    "Send the request as the application expects it, with your own "
+    "session, and keep the response as the baseline."
+)
+
 
 @dataclass(frozen=True)
 class Step:
@@ -86,6 +91,7 @@ class Plan:
     created: str
     playbook: str = ""
     steps: tuple[Step, ...] = ()
+    author: str = ""  # who wrote the plan: the operator, or the planner agent
 
     @property
     def progress(self) -> tuple[int, int]:
@@ -120,6 +126,7 @@ class Plan:
             "finding": self.finding,
             "created": self.created,
             "playbook": self.playbook,
+            "author": self.author,
             "steps": [s.to_dict() for s in self.steps],
         }
 
@@ -130,6 +137,7 @@ class Plan:
             created=str(data.get("created", "")),
             playbook=str(data.get("playbook", "")),
             steps=tuple(Step.from_dict(s) for s in data.get("steps", [])),
+            author=str(data.get("author", "")),
         )
 
 
@@ -173,8 +181,7 @@ def new_plan(
         {
             "title": "Baseline",
             "kind": BASELINE,
-            "action": "Send the request as the application expects it, with your own "
-            "session, and keep the response as the baseline.",
+            "action": BASELINE_ACTION,
         }
     ]
     linked = list(drafts)

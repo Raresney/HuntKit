@@ -66,6 +66,27 @@ REPEATER = AgentSpec(
     tools=("get_endpoint", "get_exchanges"),
 )
 
+PLANNER = AgentSpec(
+    name="planner",
+    instructions=(
+        "Role: test planner. You get one finding, the Repeater drafts linked to it, "
+        "and the index of the playbooks in HuntKit's knowledge base; read a "
+        "playbook's numbered detection checklist with playbook_checks. "
+        "Choose and order the manual checks that would confirm or refute the finding. "
+        "Every step points at something that already exists: a linked draft (its id), "
+        "a playbook checklist item (playbook id and check number, counting from 1), "
+        "or the baseline. Do not write requests, payloads or new test techniques; "
+        "for each step say in one sentence what response would support the finding "
+        "(expect) and what would refute it (refute). Use the tools to look at the "
+        "finding's endpoints when that helps you choose. "
+        'Final shape: {"playbook": "<playbook id or empty>", "steps": [{"title": '
+        '"...", "kind": "baseline|test|observation", "draft": "<draft id>", '
+        '"playbook": "<playbook id>", "check": <number>, "expect": "...", '
+        '"refute": "..."}]}. At most 12 steps.'
+    ),
+    tools=("playbook_checks", "list_endpoints", "get_endpoint", "get_exchanges"),
+)
+
 MAX_DRAFTS = 8
 
 BUG_CLASSES = {"idor", "ssrf", "open-redirect", "xss", "sqli", "auth", "info-disclosure", "other"}

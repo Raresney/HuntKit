@@ -1,7 +1,8 @@
 """Read-only tools agents may call.
 
-Every tool reads data HuntKit already stored in the workspace: the traffic
-endpoint inventory, the redacted exchanges, and the scored recon signals.
+Every tool reads data HuntKit already stored in the workspace (the traffic
+endpoint inventory, the redacted exchanges, the scored recon signals) or the
+detection checklists of the public playbooks.
 None of them sends anything to a target. Each call is still an
 ``agent.read`` request to the policy gateway, so it is audited and an
 engagement file can deny it.
@@ -16,6 +17,7 @@ from typing import Any
 
 from ...core.workspace import Workspace
 from ...intel import analyze
+from ...knowledge.playbooks import get_playbook
 from ...policy import ActionRequest, Gateway
 from ..actions import AGENT_READ
 from ..traffic.intel import Endpoint, hints_for
@@ -119,6 +121,17 @@ def _list_signals(ws: Workspace, args: dict[str, Any]) -> Any:
     ]
 
 
+def _playbook_checks(ws: Workspace, args: dict[str, Any]) -> Any:
+    book = get_playbook(str(args["id"]).strip().lower())
+    if book is None:
+        raise ToolError(f"no playbook {args['id']!r}; the playbook index lists valid ids")
+    return {
+        "id": book.id,
+        "title": book.title,
+        "checks": [{"check": i, "text": t} for i, t in enumerate(book.detection, start=1)],
+    }
+
+
 TOOLS: dict[str, Tool] = {
     t.name: t
     for t in (
@@ -149,6 +162,13 @@ TOOLS: dict[str, Tool] = {
             {"limit": int},
             (),
             _list_signals,
+        ),
+        Tool(
+            "playbook_checks",
+            "the numbered detection checklist of one playbook",
+            {"id": str},
+            ("id",),
+            _playbook_checks,
         ),
     )
 }
