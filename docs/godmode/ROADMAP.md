@@ -419,6 +419,13 @@ Private track (this repo):
    next slice, once there is a design for supplying credentials without storing
    them.
 
+8. G5, evidence from Burp. Done: the bridge gained `GET /v1/findings` and
+   `POST /v1/evidence`, and the extension a Send to HuntKit as evidence item
+   on any request that has a response. The operator picks the finding, the
+   kind and a note; the bridge redacts the pairs like `evidence add` and stores
+   them as `burp-bridge` through `evidence.store`. Both routes answer 403 when
+   the license lacks `evidence_engine`.
+
 Later private milestones follow the feature catalog: G5 testing engine and
 evidence, G6 attack graph, G7 web dashboard.
 

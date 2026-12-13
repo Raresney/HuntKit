@@ -1,10 +1,11 @@
 """The local bridge the Burp extension talks to.
 
-It is a small HTTP server with two jobs. It accepts requests and responses
+It is a small HTTP server with three jobs. It accepts requests and responses
 that Burp captured and feeds them to the traffic engine, so they get the same
-redaction, scope check and endpoint inventory as a file import. And it hands
+redaction, scope check and endpoint inventory as a file import. It hands
 approved Repeater drafts to the extension, one at a time, which opens each in
-a Repeater tab for the operator to send.
+a Repeater tab for the operator to send. And it stores pairs the operator
+picked in Burp as evidence for a finding, redacted like an ``evidence add``.
 
 Each guard below blocks a specific way in:
 
@@ -16,7 +17,8 @@ Each guard below blocks a specific way in:
   cross-site requests; the extension never sends one.
 - Bodies and batches have size limits, enforced before the body is read.
 
-The bridge never sends traffic to a target, drafts included.
+The bridge never sends traffic to a target, drafts included. Evidence arrives
+from requests the operator already sent from Burp.
 """
 
 from __future__ import annotations
@@ -36,6 +38,9 @@ from typing import Any
 from ...core.workspace import Workspace
 from ..drafts.model import DraftError
 from ..drafts.store import mark_delivered, next_deliverable
+from ..evidence.capture import capture_pair
+from ..evidence.model import EvidenceError
+from ..evidence.store import add_evidence, assess_finding, list_findings
 from ..traffic.importers import exchange_from_raw
 from ..traffic.store import ImportResult, import_exchanges
 
@@ -100,6 +105,7 @@ class Stats:
     out_of_scope: int = 0
     rejected: int = 0
     drafts_delivered: int = 0
+    evidence_stored: int = 0
 
 
 class BridgeServer(ThreadingHTTPServer):
@@ -114,6 +120,7 @@ class BridgeServer(ThreadingHTTPServer):
         port: int = DEFAULT_PORT,
         max_body: int = MAX_BODY,
         max_items: int = MAX_ITEMS,
+        evidence: bool = True,
     ) -> None:
         try:
             loopback = ipaddress.ip_address(host).is_loopback
@@ -127,6 +134,7 @@ class BridgeServer(ThreadingHTTPServer):
         self.token = token
         self.max_body = max_body
         self.max_items = max_items
+        self.evidence = evidence  # the license grants evidence_engine
         self.stats = Stats()
         self._lock = threading.Lock()
         super().__init__((host, port), BridgeHandler)
@@ -187,6 +195,58 @@ class BridgeServer(ThreadingHTTPServer):
             mark_delivered(self.ws, self.ws.gateway(), ACTOR, draft_id)
             self.stats.drafts_delivered += 1
 
+    def findings(self) -> dict[str, Any]:
+        """Findings that can take evidence, one per line: id, host, confidence, title.
+
+        Tab-separated text keeps the extension's JSON reader to flat strings.
+        Titles are already single-line with control characters removed.
+        """
+        lines = []
+        for finding in list_findings(self.ws):
+            _, _, result = assess_finding(self.ws, finding.id)
+            if result.refuted:
+                continue
+            lines.append(
+                "\t".join((finding.id, finding.host, result.confidence.label, finding.title))
+            )
+        return {"count": len(lines), "findings": "\n".join(lines)}
+
+    def store_evidence(self, doc: dict[str, Any]) -> dict[str, Any]:
+        """Store the batch as evidence; raise EvidenceError or BadItem when it cannot."""
+        finding_id, kind, note = doc.get("finding"), doc.get("kind"), doc.get("note", "")
+        items = doc.get("items")
+        if not isinstance(finding_id, str) or not isinstance(kind, str):
+            raise BadItem("finding and kind must be strings")
+        if not isinstance(note, str):
+            raise BadItem("note must be a string")
+        if not isinstance(items, list) or not items:
+            raise BadItem("items must be a non-empty list")
+        if len(items) > self.max_items:
+            raise BadItem(f"batch over {self.max_items} items")
+        captures = []
+        for i, item in enumerate(items):
+            try:
+                url, req, resp, method, status = parse_item(item)
+            except BadItem as exc:
+                raise BadItem(f"item {i}: {exc}") from exc
+            captures.append(capture_pair(SOURCE, url, req, resp, method=method, status=status))
+        with self._lock:
+            gateway = self.ws.gateway()
+            result = add_evidence(
+                self.ws, gateway, ACTOR, finding_id, captures, kind=kind, note=note
+            )
+            _, _, assessment = assess_finding(self.ws, finding_id)
+            self.stats.evidence_stored += len(result.added)
+        return {
+            "finding": finding_id,
+            "added": len(result.added),
+            "ids": " ".join(item.id for item in result.added),
+            "duplicates": result.duplicates,
+            "refused": len(result.refused),
+            "errors": "; ".join(result.refused[:20]),
+            "confidence": assessment.confidence.label,
+        }
+
 
 class BridgeHandler(BaseHTTPRequestHandler):
     server: BridgeServer
@@ -231,6 +291,10 @@ class BridgeHandler(BaseHTTPRequestHandler):
         if self.path == f"{API}/drafts/next":
             self._send(200, self.server.next_draft())
             return
+        if self.path == f"{API}/findings":
+            if self._evidence_allowed():
+                self._send(200, self.server.findings())
+            return
         if self.path != f"{API}/session":
             self._send(404, {"error": "not found"})
             return
@@ -260,7 +324,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
         # Read the body before any other answer, so the client is never cut off
         # mid-upload (Windows resets connections that close with unread data).
         raw = self.rfile.read(length)
-        if self.path not in (f"{API}/exchanges", f"{API}/drafts/ack"):
+        if self.path not in (f"{API}/exchanges", f"{API}/drafts/ack", f"{API}/evidence"):
             self._send(404, {"error": "not found"})
             return
         if "application/json" not in self.headers.get("Content-Type", "").lower():
@@ -273,6 +337,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return
         if self.path == f"{API}/drafts/ack":
             self._ack(doc)
+            return
+        if self.path == f"{API}/evidence":
+            self._evidence(doc)
             return
         items = doc.get("items") if isinstance(doc, dict) else None
         if not isinstance(items, list):
@@ -306,3 +373,24 @@ class BridgeHandler(BaseHTTPRequestHandler):
             self._send(409, {"error": str(exc)})
             return
         self._send(200, {"id": draft_id, "status": "delivered"})
+
+    def _evidence_allowed(self) -> bool:
+        if not self.server.evidence:
+            self._send(403, {"error": "your license does not include evidence_engine"})
+        return self.server.evidence
+
+    def _evidence(self, doc: Any) -> None:
+        if not self._evidence_allowed():
+            return
+        if not isinstance(doc, dict):
+            self._send(400, {"error": 'expected {"finding", "kind", "items": [...]}'})
+            return
+        try:
+            body = self.server.store_evidence(doc)
+        except BadItem as exc:
+            self._send(400, {"error": str(exc)})
+            return
+        except EvidenceError as exc:
+            self._send(409, {"error": str(exc)})
+            return
+        self._send(200, body)

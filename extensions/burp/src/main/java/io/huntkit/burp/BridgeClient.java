@@ -79,6 +79,33 @@ final class BridgeClient {
         check(http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)));
     }
 
+    /** GET /v1/findings: findings that can take evidence, as tab-separated lines. */
+    String findings() throws IOException, InterruptedException {
+        HttpRequest req = request("/v1/findings").GET().build();
+        return check(http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)));
+    }
+
+    /** POST /v1/evidence: store the pairs as evidence for a finding. */
+    String sendEvidence(String finding, String kind, String note, List<Capture> items)
+            throws IOException, InterruptedException {
+        StringBuilder body = new StringBuilder("{\"finding\":").append(Json.quote(finding))
+                .append(",\"kind\":").append(Json.quote(kind))
+                .append(",\"note\":").append(Json.quote(note == null ? "" : note))
+                .append(",\"items\":[");
+        for (int i = 0; i < items.size(); i++) {
+            if (i > 0) {
+                body.append(',');
+            }
+            body.append(items.get(i).toJson());
+        }
+        body.append("]}");
+        HttpRequest req = request("/v1/evidence")
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8))
+                .build();
+        return check(http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)));
+    }
+
     private HttpRequest.Builder request(String path) {
         if (!configured()) {
             throw new IllegalStateException("bridge not configured: load the session first");

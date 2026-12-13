@@ -73,18 +73,29 @@ Load the jar in Burp under Extensions → Installed → Add, with type Java.
    Headers that were redacted at import still read `[REDACTED]`, so put your
    session values in before you send.
 
-7. Optional: keep what you sent as evidence. In Repeater, right-click the
-   request and choose Save item, once for the original request and once for
-   your test. Then open a finding and add both:
+7. Optional: keep what you sent as evidence. Open a finding first:
 
    ```bash
    huntkit godmode evidence new --draft DR-xxxxxxxxxx -p acme
+   ```
+
+   Then, in Repeater or in Proxy history, right-click a request that has a
+   response and choose Send to HuntKit as evidence. Pick the finding (the
+   newest one for that host is preselected), the kind (`test`, `baseline` or
+   `observation`) and an optional note. Do it once for the original request as
+   `baseline` and once for your test as `test`. The dialog answers with the
+   finding's confidence after the add.
+
+   Without the bridge, save the items from Burp (Save item) and add the files:
+
+   ```bash
    huntkit godmode evidence add HK-0001 original.xml --kind baseline -p acme
    huntkit godmode evidence add HK-0001 test.xml --kind test -p acme
    huntkit godmode evidence show HK-0001 -p acme
    ```
 
-   Both files are redacted before they are stored, response bodies included.
+   Either way, everything is redacted before it is stored, response bodies
+   included, and evidence must come from the finding's host.
    `huntkit godmode evidence criteria` lists what each confidence level needs.
 
 ## Protocol
@@ -107,3 +118,11 @@ carries an `Origin` header, so a web page in a browser cannot reach it.
 - `POST /v1/drafts/ack` takes `{"id": "<draft id>"}` once the draft is open in
   Repeater and marks it delivered. A draft that was never acknowledged stays
   approved and comes back on the next fetch.
+- `GET /v1/findings` returns `{"count", "findings"}`, where `findings` is one
+  line per finding that is not refused, with id, host, confidence and title
+  separated by tabs.
+- `POST /v1/evidence` takes `{"finding", "kind", "note", "items": [...]}`,
+  with items shaped as for `/v1/exchanges`, and returns `{"finding", "added",
+  "ids", "duplicates", "refused", "errors", "confidence"}`. A malformed body
+  gets 400, an unknown finding or kind gets 409. Both evidence routes answer
+  403 when the license does not include `evidence_engine`.
