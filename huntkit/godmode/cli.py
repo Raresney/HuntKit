@@ -13,6 +13,7 @@ from .drafts.cli import drafts_app
 from .edition import edition_info
 from .evidence.cli import evidence_app
 from .features import FEATURES, available_features
+from .graph.cli import graph_app
 from .licensing.cli import license_app
 from .traffic.cli import traffic_app
 
@@ -26,6 +27,7 @@ godmode_app.add_typer(traffic_app, name="traffic")
 godmode_app.add_typer(agents_app, name="agents")
 godmode_app.add_typer(drafts_app, name="drafts")
 godmode_app.add_typer(evidence_app, name="evidence")
+godmode_app.add_typer(graph_app, name="graph")
 
 _STATE_STYLE = {
     CheckState.OK: "[ok]ok[/ok]",

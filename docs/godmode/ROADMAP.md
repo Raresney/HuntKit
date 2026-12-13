@@ -451,8 +451,22 @@ Private track (this repo):
     verdict. Runs are kept in `<workspace>/godmode/planner/`. Needs both
     `ai_agents` and `advanced_testing`.
 
-Later private milestones follow the feature catalog: G5 testing engine and
-evidence, G6 attack graph, G7 web dashboard.
+11. G6, attack graph. Done: `huntkit godmode graph summary|paths|node|export`.
+    The graph is built on every read from what the workspace holds: hosts and
+    live recon signals from `huntkit analyze`, traffic endpoints and their
+    parameters with bug-class hints, agent hypotheses, Repeater drafts, and
+    findings with their plans and evidence. Nothing is stored or sent. Each
+    playbook something points at becomes an attack path with a stage: surface
+    (only signals or parameter hints), lead (a hypothesis or draft), finding
+    (open, Low), evidence (open, Medium or High), confirmed (operator verdict
+    with an indicator). Refuted findings are listed but never raise a stage.
+    `paths` ranks by stage, then recon severity, then reach, and names the
+    HuntKit command that moves each path along. `--host` narrows any command
+    to one host. `export` writes JSON, Graphviz DOT or a Mermaid flowchart;
+    labels come from traffic and agents, so each format escapes them. The
+    interactive view belongs to G7.
+
+Later private milestones follow the feature catalog: G7 web dashboard.
 
 Public track (`HuntKit`), merged into Pro as each piece lands:
 
