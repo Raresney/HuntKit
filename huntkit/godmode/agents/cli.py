@@ -59,6 +59,9 @@ def run_cmd(
     max_tokens: int = typer.Option(
         200_000, "--max-tokens", min=1000, help="Estimated token budget."
     ),
+    drafts: bool = typer.Option(
+        False, "--drafts", help="Also propose Repeater drafts for the hypotheses."
+    ),
     yes: bool = typer.Option(False, "--yes", "-y", help="Skip the cloud-send confirmation."),
 ) -> None:
     """Run the HTTP analyst and the hypothesis agent over the imported traffic."""
@@ -104,13 +107,18 @@ def run_cmd(
             term.bullet(f"{event['agent']}: {event['error']}", "warn")
 
     try:
-        inv = run_investigation(ws, llm, goal=goal, on_event=show)
+        inv = run_investigation(ws, llm, goal=goal, drafts=drafts, on_event=show)
     except NoTraffic as exc:
         term.error(str(exc))
         term.info(f"import some first:  huntkit godmode traffic import <file> -p {ws.program}")
         raise typer.Exit(2) from exc
 
     _render(inv.to_dict())
+    if inv.drafts:
+        term.info(
+            f"{len(inv.drafts)} Repeater draft(s) proposed. Review them: "
+            f"huntkit godmode drafts list -p {ws.program}"
+        )
     if inv.status != "done":
         term.warn(f"stopped early: {inv.error}")
         raise typer.Exit(1)

@@ -9,6 +9,7 @@ from ..utils import terminal as term
 from .agents.cli import agents_app
 from .bridge.cli import bridge_app
 from .doctor import CheckState, has_failures, run_checks
+from .drafts.cli import drafts_app
 from .edition import edition_info
 from .features import FEATURES, available_features
 from .licensing.cli import license_app
@@ -22,6 +23,7 @@ godmode_app.add_typer(license_app, name="license")
 godmode_app.add_typer(bridge_app, name="bridge")
 godmode_app.add_typer(traffic_app, name="traffic")
 godmode_app.add_typer(agents_app, name="agents")
+godmode_app.add_typer(drafts_app, name="drafts")
 
 _STATE_STYLE = {
     CheckState.OK: "[ok]ok[/ok]",
