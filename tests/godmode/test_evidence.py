@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import re
+import threading
 
 import pytest
 from typer.testing import CliRunner
 
 from huntkit.app import app
 from huntkit.core.workspace import Workspace
+from huntkit.godmode.bridge.server import BridgeServer
 from huntkit.godmode.drafts import APPROVED, build_draft, save_drafts, set_status
 from huntkit.godmode.drafts.store import mark_delivered
 from huntkit.godmode.evidence import (
@@ -44,6 +47,7 @@ from huntkit.intel.signals import VerifyState
 from huntkit.policy import AuditLog
 from huntkit.utils import terminal as term
 
+from .test_bridge import TOKEN, call
 from .traffic_fixtures import GH_TOKEN, burp_doc, burp_item, sample_burp
 
 runner = CliRunner()
@@ -427,3 +431,116 @@ def test_counted_input_redaction_and_store_edge_cases(tmp_path, monkeypatch):
     # a folder taken between the scan and the mkdir: try the next number
     monkeypatch.setattr(store_mod, "FINDING_ID", re.compile("^$"))
     assert store_mod._allocate(ws)[0] == "HK-0002"
+
+
+# --- bridge ------------------------------------------------------------------------
+def _serve(ws, **kw):
+    server = BridgeServer(ws, token=TOKEN, port=0, max_items=3, **kw)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+@pytest.fixture
+def served(tmp_path):
+    server = _serve(_ws(tmp_path))
+    yield server
+    server.shutdown()
+    server.server_close()
+
+
+def _b64(text: str) -> str:
+    return base64.b64encode(text.encode()).decode()
+
+
+def _item(user: int, email: str, host: str = HOST) -> dict:
+    return {
+        "url": f"https://{host}/api/users/{user}/orders",
+        "method": "GET",
+        "request": _b64(
+            f"GET /api/users/{user}/orders HTTP/1.1\r\nHost: {host}\r\n"
+            "Cookie: sid=live-session-value\r\n\r\n"
+        ),
+        "response": _b64(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n"
+            f'{{"email": "{email}", "session_token": "zz-{user}"}}'
+        ),
+        "status": 200,
+    }
+
+
+def test_bridge_lists_findings_and_stores_evidence(served):
+    ws = served.ws
+    assert call(served, "GET", "/v1/findings") == (200, {"count": 0, "findings": ""})
+    fid = _finding(ws).id
+    refuted = _finding(ws, title="dead end").id
+    record_verdict(ws, ws.gateway(), "operator", refuted, REFUTED)
+    status, body = call(served, "GET", "/v1/findings")
+    assert status == 200 and body == {
+        "count": 1,
+        "findings": f"{fid}\t{HOST}\tLow\tIDOR on orders",
+    }
+
+    doc = {
+        "finding": fid,
+        "kind": "baseline",
+        "note": "mine",
+        "items": [_item(1042, "alice@acme.com")],
+    }
+    status, body = call(served, "POST", "/v1/evidence", doc)
+    assert status == 200, body
+    assert (body["added"], body["duplicates"], body["refused"]) == (1, 0, 0)
+    assert body["confidence"] == "Medium" and body["ids"].startswith("EV-")
+    assert call(served, "POST", "/v1/evidence", doc)[1]["duplicates"] == 1
+
+    test = {
+        "finding": fid,
+        "kind": "test",
+        "items": [_item(77, "bob@acme.com"), _item(1, "x@y.z", host="api.acme.com")],
+    }
+    status, body = call(served, "POST", "/v1/evidence", test)
+    assert (body["added"], body["refused"], body["confidence"]) == (1, 1, "High")
+    assert "api.acme.com is not the finding's host" in body["errors"]
+
+    stored = load_evidence(ws, fid)
+    assert {ev.item.source for ev in stored} == {"burp-live"}
+    assert stored[0].item.note == "mine"
+    text = b"".join(ev.request + ev.response for ev in stored)
+    assert b"live-session-value" not in text and b"zz-77" not in text and b"bob@acme.com" in text
+    assert served.stats.evidence_stored == 2
+    actors = {e["actor"] for e in _audit(ws) if e["action"] == "evidence.store"}
+    assert actors == {"burp-bridge"}
+
+
+@pytest.mark.parametrize(
+    ("doc", "code", "message"),
+    [
+        ([], 400, "expected"),
+        ({"finding": 1, "kind": "test", "items": []}, 400, "must be strings"),
+        ({"finding": "HK-0001", "kind": "test", "note": 3, "items": []}, 400, "note"),
+        ({"finding": "HK-0001", "kind": "test", "items": []}, 400, "non-empty"),
+        ({"finding": "HK-0001", "kind": "test", "items": [{}] * 4}, 400, "over 3"),
+        ({"finding": "HK-0001", "kind": "test", "items": [{"url": "x"}]}, 400, "item 0"),
+        ({"finding": "HK-0042", "kind": "test", "items": [_item(1, "a@b.c")]}, 409, "no finding"),
+        ({"finding": "../x", "kind": "test", "items": [_item(1, "a@b.c")]}, 409, "not a finding"),
+        (
+            {"finding": "HK-0001", "kind": "proof", "items": [_item(1, "a@b.c")]},
+            409,
+            "unknown kind",
+        ),
+    ],
+)
+def test_bridge_refuses_bad_evidence(served, doc, code, message):
+    _finding(served.ws)
+    status, body = call(served, "POST", "/v1/evidence", doc)
+    assert status == code and message in body["error"]
+
+
+def test_bridge_evidence_needs_the_license_feature(tmp_path):
+    server = _serve(_ws(tmp_path), evidence=False)
+    try:
+        assert call(server, "GET", "/v1/findings")[0] == 403
+        status, body = call(server, "POST", "/v1/evidence", {"finding": "HK-0001"})
+        assert status == 403 and "evidence_engine" in body["error"]
+    finally:
+        server.shutdown()
+        server.server_close()
