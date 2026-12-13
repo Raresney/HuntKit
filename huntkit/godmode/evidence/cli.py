@@ -329,7 +329,7 @@ evidence_app.add_typer(plan_app, name="plan")
 PLAN_FEATURE = "advanced_testing"
 
 
-def _render_plan(plan: Plan) -> None:
+def render_plan(plan: Plan) -> None:
     rows = [
         (
             s.id,
@@ -344,8 +344,9 @@ def _render_plan(plan: Plan) -> None:
         for s in plan.steps
     ]
     done, total = plan.progress
+    by = f", by {plan.author}" if plan.author else ""
     term.print_table(
-        f"Plan {plan.finding} ({done}/{total} finished)",
+        f"Plan {plan.finding} ({done}/{total} finished{by})",
         ["step", "status", "kind", "title", "do", "supports if", "refutes if", "evidence"],
         rows,
     )
@@ -374,7 +375,7 @@ def plan_new_cmd(
         )
     except EvidenceError as exc:
         raise _fail(exc) from exc
-    _render_plan(plan)
+    render_plan(plan)
     term.info(f"Fill in a step: huntkit godmode evidence plan step {finding_id} S2 --expect ...")
 
 
@@ -393,7 +394,7 @@ def plan_show_cmd(
         raise _fail(exc) from exc
     if plan is None:
         raise _fail(EvidenceError(f"{finding_id} has no plan; create one with `evidence plan new`"))
-    _render_plan(plan)
+    render_plan(plan)
 
 
 @plan_app.command("add")

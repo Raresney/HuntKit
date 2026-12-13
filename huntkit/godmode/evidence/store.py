@@ -12,7 +12,9 @@
 Every write is cleared by the policy gateway and scoped to the finding's host:
 ``finding.create``, ``evidence.store`` and ``finding.verdict``, all R0 since
 HuntKit sends nothing here. Agents have no tool that reaches this module, and
-``record_verdict`` refuses an agent actor outright.
+``record_verdict`` refuses an agent actor outright. The one agent write is
+``propose_plan``: the planner may write a fresh plan, all steps to do, and
+nothing else (it cannot edit steps, mark them done or link evidence).
 """
 
 from __future__ import annotations
@@ -37,7 +39,7 @@ from ..actions import (
     FINDING_VERDICT,
     PLAN_WRITE,
 )
-from ..agents.roles import HTTP_ANALYST, HYPOTHESIS, REPEATER
+from ..agents.roles import HTTP_ANALYST, HYPOTHESIS, PLANNER, REPEATER
 from ..drafts.store import load_draft
 from .capture import Capture
 from .confidence import Assessment, Evidence, assess, sha256
@@ -55,11 +57,11 @@ from .model import (
     check_indicator,
     clean_text,
 )
-from .plan import DONE, STEP_STATUSES, Plan, new_plan
+from .plan import DONE, MAX_STEPS, STEP_STATUSES, Plan, make_step, new_plan
 
 ROOT = "evidence"
 FILES = ("request.txt", "response.txt")
-AGENT_ACTORS = frozenset(spec.name for spec in (HTTP_ANALYST, HYPOTHESIS, REPEATER))
+AGENT_ACTORS = frozenset(spec.name for spec in (HTTP_ANALYST, HYPOTHESIS, REPEATER, PLANNER))
 _HOST = re.compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$")
 _CLEAR = "clear"
 
@@ -193,6 +195,8 @@ def add_evidence(
     finding = load_finding(ws, finding_id)
     plan = None
     if step:
+        if actor in AGENT_ACTORS:
+            raise EvidenceError("agents cannot mark plan steps done; the operator does")
         plan = load_plan(ws, finding_id)
         if plan is None:
             raise EvidenceError(f"{finding_id} has no plan; create one with `evidence plan new`")
@@ -322,9 +326,16 @@ def load_plan(ws: Workspace, finding_id: str) -> Plan | None:
 
 
 def _save_plan(
-    ws: Workspace, gateway: Gateway, actor: str, finding: Finding, plan: Plan, outcome: str
+    ws: Workspace,
+    gateway: Gateway,
+    actor: str,
+    finding: Finding,
+    plan: Plan,
+    outcome: str,
+    *,
+    proposal: bool = False,
 ) -> Plan:
-    if actor in AGENT_ACTORS:
+    if actor in AGENT_ACTORS and not (proposal and actor == PLANNER.name):
         raise EvidenceError("agents cannot change a test plan; the operator does")
     request = ActionRequest(actor, PLAN_WRITE, finding.host, {"finding": finding.id})
     decision = gateway.check(request)
@@ -352,8 +363,47 @@ def create_plan(
             f"{finding_id} already has a plan with progress; pass --replace to start over"
         )
     drafts = [d for d in (load_draft(ws, i) for i in finding.drafts) if d is not None]
-    plan = new_plan(finding, drafts, playbook=playbook, created=_now())
+    plan = replace(new_plan(finding, drafts, playbook=playbook, created=_now()), author=actor)
     _save_plan(ws, gateway, actor, finding, plan, "plan created")
+    write_timeline(ws, finding)
+    return plan
+
+
+def ensure_plan_slot(ws: Workspace, finding_id: str, *, replace_existing: bool = False) -> Finding:
+    """Check the planner may write a plan for this finding; return the finding.
+
+    A plan with progress is never replaced by the planner. An untouched plan is
+    replaced only when the operator asks for it.
+    """
+    finding = load_finding(ws, finding_id)
+    current = load_plan(ws, finding_id)
+    if current is not None:
+        if current.started:
+            raise EvidenceError(
+                f"{finding_id} already has a plan with progress; the planner never replaces it"
+            )
+        if not replace_existing:
+            raise EvidenceError(f"{finding_id} already has a plan; pass --replace to swap it")
+    return finding
+
+
+def propose_plan(
+    ws: Workspace,
+    gateway: Gateway,
+    actor: str,
+    finding_id: str,
+    rows: Iterable[dict[str, Any]],
+    *,
+    playbook: str = "",
+    replace_existing: bool = False,
+) -> Plan:
+    """Write a plan the planner agent composed. Every step starts as to do."""
+    if actor != PLANNER.name:
+        raise EvidenceError("only the planner agent proposes plans; operators use `plan new`")
+    finding = ensure_plan_slot(ws, finding_id, replace_existing=replace_existing)
+    steps = tuple(make_step(n, **row) for n, row in enumerate(list(rows)[:MAX_STEPS], start=1))
+    plan = Plan(finding=finding.id, created=_now(), playbook=playbook, steps=steps, author=actor)
+    _save_plan(ws, gateway, actor, finding, plan, "plan proposed", proposal=True)
     write_timeline(ws, finding)
     return plan
 

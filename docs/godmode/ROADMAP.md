@@ -435,7 +435,21 @@ Private track (this repo):
    expects and what would refute it. `evidence add --step S2` links the stored
    items to the step and marks it done. A plan never changes confidence; that
    still comes from the evidence. Plan writes are `plan.write` (R0, scoped) and
-   agents cannot make them. A planner agent is a later slice.
+   agents cannot make them, except the planner below.
+
+10. G5, planner agent. Done: `huntkit godmode agents plan HK-NNNN`. The
+    planner gets the finding, its linked drafts and the playbook index, reads
+    checklists with a `playbook_checks` tool (detection items only) and can
+    look at the finding's traffic. Each step it returns must cite a linked
+    draft, a playbook check by id and number, or the baseline; anything else is
+    dropped with the reason. What a step says to do comes from that draft or
+    playbook, not from the model, which only picks, orders and titles steps and
+    writes one line each on what would support or refute the finding. The plan
+    is written as `planner` through `plan.write`, every step to do. The planner
+    never replaces a plan with progress, replaces an untouched one only with
+    `--replace`, and cannot add or edit steps, link evidence or record a
+    verdict. Runs are kept in `<workspace>/godmode/planner/`. Needs both
+    `ai_agents` and `advanced_testing`.
 
 Later private milestones follow the feature catalog: G5 testing engine and
 evidence, G6 attack graph, G7 web dashboard.
