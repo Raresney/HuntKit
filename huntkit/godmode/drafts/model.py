@@ -159,9 +159,11 @@ def _path(value: Any, base: str) -> str:
         return base
     path = _clean(value, "path", MAX_PATH)
     if not path.startswith("/") or path.startswith("//"):
-        raise DraftError("path must start with a single /")
+        raise DraftError(f"path must start with a single /, got {path[:80]!r}")
     if any(c in path for c in " ?#\\"):
         raise DraftError("path may not contain spaces, ?, # or backslashes")
+    if "{" in path or "}" in path:
+        raise DraftError("path still has a {placeholder}; give a real value")
     return path
 
 

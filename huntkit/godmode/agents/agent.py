@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -89,7 +90,9 @@ def run_agent(
 
     for step in range(1, max_steps + 1):
         note = _turn_note(step, max_steps, has_tools)
+        started = time.monotonic()
         reply = llm.complete(spec.name, system, "\n\n".join(history + [note]))
+        secs = round(time.monotonic() - started, 1)
         try:
             parsed = parse_reply(reply)
         except ProtocolError as exc:
@@ -99,6 +102,7 @@ def run_agent(
                     "agent": spec.name,
                     "step": step,
                     "event": "protocol_error",
+                    "secs": secs,
                     "error": str(exc),
                     "reply": reply[:REPLY_SNIPPET],
                 }
@@ -110,16 +114,32 @@ def run_agent(
         protocol_strikes = 0
 
         if isinstance(parsed, Final):
-            emit({"agent": spec.name, "step": step, "event": "final"})
+            emit({"agent": spec.name, "step": step, "event": "final", "secs": secs})
             return parsed.result
 
         call = json.dumps({"tool": parsed.tool, "args": parsed.args}, sort_keys=True)
         try:
             result = toolbox.call(spec.name, parsed.tool, parsed.args)
-            emit({"agent": spec.name, "step": step, "event": "tool", "tool": parsed.tool})
+            emit(
+                {
+                    "agent": spec.name,
+                    "step": step,
+                    "event": "tool",
+                    "tool": parsed.tool,
+                    "secs": secs,
+                }
+            )
         except ToolError as exc:
             result = json.dumps({"error": str(exc)})
-            emit({"agent": spec.name, "step": step, "event": "tool_error", "error": str(exc)})
+            emit(
+                {
+                    "agent": spec.name,
+                    "step": step,
+                    "event": "tool_error",
+                    "error": str(exc),
+                    "secs": secs,
+                }
+            )
         history.append(f"You called: {call}")
         history.append(quote(f"result of {parsed.tool}", result, nonce))
 

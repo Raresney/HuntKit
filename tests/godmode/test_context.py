@@ -76,7 +76,10 @@ def test_an_agent_without_tools_answers_in_one_reply(tmp_path):
     ws = _ws(tmp_path)
     box = Toolbox(ws, ws.gateway(), ())
     prov = Scripted({"Role: quiet": [json.dumps({"tool": "list_endpoints"}), '{"final": {}}']})
-    assert run_agent(SPEC, "t", {}, _llm(ws, prov), box) == {}
+    events: list[dict] = []
+    assert run_agent(SPEC, "t", {}, _llm(ws, prov), box, on_event=events.append) == {}
+    assert [e["event"] for e in events] == ["tool_error", "final"]
+    assert all(isinstance(e["secs"], float) for e in events)
     assert prov.prompts[0].endswith("Give your final answer now.")
     assert "unknown tool" in prov.prompts[1]
 

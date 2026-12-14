@@ -194,6 +194,29 @@ def test_check_drafts_drops_bad_items(tmp_path):
     assert check_drafts({}, exchanges) == ([], ["final answer has no drafts list"])
 
 
+def test_check_drafts_repairs_a_full_url_or_endpoint_key_in_path(tmp_path):
+    ws = _ws(tmp_path)
+    exchanges = {e.id: e for e in load_exchanges(ws)}
+    base = _orders(ws)
+    origin = base.origin
+    other = "/api/users/77/orders"
+    template = other.replace("77", "{int}")
+
+    def one(path):
+        item = {"base_exchange": base.id, "title": "t", "changes": {"path": path}}
+        return check_drafts({"drafts": [item]}, exchanges)
+
+    query = "?" + base.url.split("?")[1]  # the base query is kept
+    assert one(f"{origin}{other}")[0][0].url == f"{origin}{other}{query}"
+    assert one(f"GET {origin}{other}")[0][0].url == f"{origin}{other}{query}"
+    # the endpoint key itself means the path does not change
+    assert one(f"GET {origin}{template}")[0][0].url == base.url
+    # another origin, a query in the URL or a leftover placeholder are still refused
+    assert "single /" in one(f"https://evil.example{other}")[1][0]
+    assert "single /" in one(f"{origin}{other}?a=1")[1][0]
+    assert "placeholder" in one("/api/users/{int}/x")[1][0]
+
+
 def _draft_scripts(ws) -> dict[str, list[str]]:
     scripts = _happy_scripts(ws)
     base = _orders(ws).id
