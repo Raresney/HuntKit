@@ -16,7 +16,7 @@ from collections.abc import Callable
 from typing import Any
 
 from ...core.workspace import Workspace
-from ..drafts.model import APPROVED, REJECTED, DraftError
+from ..drafts.model import DraftError
 from ..drafts.store import set_status
 from ..evidence.model import FINDING_ID, VERDICTS, EvidenceError
 from ..evidence.plan import STEP_STATUSES
@@ -64,11 +64,8 @@ def _finding_id(payload: dict[str, Any]) -> str:
 def draft_status(ws: Workspace, payload: dict[str, Any]) -> Any:
     """Approve or reject one draft, like `godmode drafts approve|reject`."""
     _licensed("ai_agents")
-    status = _str(payload, "status")
-    if status not in (APPROVED, REJECTED):
-        raise ActionError(f"status must be {APPROVED} or {REJECTED}")
     try:
-        set_status(ws, _str(payload, "id"), status)
+        set_status(ws, ws.gateway(), ACTOR, _str(payload, "id"), _str(payload, "status"))
     except DraftError as exc:
         raise ActionError(str(exc)) from exc
     return data.drafts(ws)

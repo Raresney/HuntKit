@@ -27,6 +27,10 @@ DRAFT_CREATE = "draft.create"
 # again at delivery in case it changed after approval.
 DRAFT_DELIVER = "draft.deliver"
 
+# The operator approves or rejects a draft. Offline, scoped to the draft's host,
+# so an engagement file can forbid approvals and every review is in the audit log.
+DRAFT_REVIEW = "draft.review"
+
 # Open a finding in the evidence store. Offline, scoped to the finding's host.
 FINDING_CREATE = "finding.create"
 
@@ -46,6 +50,7 @@ GODMODE_ACTIONS: dict[str, Risk] = {
     AGENT_READ: Risk.R0,
     DRAFT_CREATE: Risk.R0,
     DRAFT_DELIVER: Risk.R1,
+    DRAFT_REVIEW: Risk.R0,
     FINDING_CREATE: Risk.R0,
     EVIDENCE_STORE: Risk.R0,
     FINDING_VERDICT: Risk.R0,

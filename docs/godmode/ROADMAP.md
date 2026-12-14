@@ -499,6 +499,13 @@ Private track (this repo):
     content type, an `X-HuntKit-CSRF` header matching a second random token
     from `/api/session`, and a body of at most 16 KB.
 
+15. Audited draft reviews. Done: approving or rejecting a draft, from the
+    CLI or the dashboard, is a `draft.review` action (R0, scoped to the
+    draft's host). The gateway decides first and the outcome lands in the
+    audit log, so an engagement file can deny reviews and a host that left
+    scope cannot be approved. Agents cannot review drafts, and the move to
+    delivered stays with the bridge.
+
 Every row of the feature catalog is now available.
 
 Public track (`HuntKit`), merged into Pro as each piece lands:

@@ -12,6 +12,8 @@ from ..licensing.gate import require
 from .model import APPROVED, REJECTED, STATUSES, DraftError
 from .store import load_draft, load_drafts, set_status
 
+ACTOR = "operator"
+
 drafts_app = typer.Typer(
     no_args_is_help=True,
     help="Repeater drafts: review, approve for Burp, or reject. HuntKit never sends them.",
@@ -93,10 +95,11 @@ def show_cmd(
 def _move(ctx: typer.Context, ids: list[str], program: Optional[str], status: str) -> None:
     require(FEATURE)
     ws = _open(ctx, program)
+    gateway = ws.gateway()
     failed = False
     for draft_id in ids:
         try:
-            draft = set_status(ws, draft_id, status)
+            draft = set_status(ws, gateway, ACTOR, draft_id, status)
         except DraftError as exc:
             term.error(str(exc))
             failed = True

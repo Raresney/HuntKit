@@ -141,18 +141,20 @@ def test_store_scopes_dedupes_and_moves_status(tmp_path):
     assert refused[0]["target"] == "evil.example"
 
     assert next_deliverable(ws, gw, "bridge") is None
-    assert set_status(ws, draft.id, APPROVED).status == APPROVED
-    assert set_status(ws, draft.id, APPROVED).status == APPROVED  # no-op
+    assert set_status(ws, gw, "operator", draft.id, APPROVED).status == APPROVED
+    assert set_status(ws, gw, "operator", draft.id, APPROVED).status == APPROVED  # no-op
     assert next_deliverable(ws, gw, "bridge") == load_draft(ws, draft.id)
     assert mark_delivered(ws, gw, "bridge", draft.id).status == DELIVERED
     assert next_deliverable(ws, gw, "bridge") is None
     outcomes = [e for e in _audit(ws) if e["kind"] == "outcome" and e["action"] == "draft.deliver"]
     assert outcomes[0]["evidence_id"] == draft.id
 
+    with pytest.raises(DraftError, match="status must be"):
+        set_status(ws, gw, "operator", draft.id, PROPOSED)
     with pytest.raises(DraftError, match="cannot become"):
-        set_status(ws, draft.id, PROPOSED)
+        set_status(ws, gw, "operator", draft.id, REJECTED)
     with pytest.raises(DraftError, match="no draft"):
-        set_status(ws, "DR-0000000000", APPROVED)
+        set_status(ws, gw, "operator", "DR-0000000000", APPROVED)
     with pytest.raises(DraftError, match="no draft"):
         mark_delivered(ws, gw, "bridge", "DR-0000000000")
     with pytest.raises(DraftError, match="not a draft id"):
@@ -160,11 +162,30 @@ def test_store_scopes_dedupes_and_moves_status(tmp_path):
     assert load_drafts(Workspace.open("empty", base=tmp_path)) == []
 
 
+def test_reviews_go_through_the_gateway(tmp_path):
+    ws = _ws(tmp_path)
+    draft = build_draft(_orders(ws), {}, title="t")
+    gw = ws.gateway()
+    save_drafts(ws, gw, "tester", [draft])
+    with pytest.raises(DraftError, match="agents cannot"):
+        set_status(ws, gw, "repeater", draft.id, APPROVED)
+    set_status(ws, gw, "operator", draft.id, APPROVED)
+    set_status(ws, gw, "operator", draft.id, APPROVED)  # no-op, nothing logged
+    reviews = [e for e in _audit(ws) if e["action"] == "draft.review"]
+    assert [e["kind"] for e in reviews] == ["decision", "outcome"]
+    assert reviews[1]["outcome"] == "approved" and reviews[1]["evidence_id"] == draft.id
+
+    ws.set_scope(["*.other.com"], [])
+    with pytest.raises(DraftError, match="policy refused the review: out of scope"):
+        set_status(ws, ws.gateway(), "operator", draft.id, REJECTED)
+    assert load_draft(ws, draft.id).status == APPROVED  # type: ignore[union-attr]
+
+
 def test_delivery_rechecks_scope(tmp_path):
     ws = _ws(tmp_path)
     draft = build_draft(_orders(ws), {}, title="t")
     save_drafts(ws, ws.gateway(), "tester", [draft])
-    set_status(ws, draft.id, APPROVED)
+    set_status(ws, ws.gateway(), "operator", draft.id, APPROVED)
     ws.set_scope(["*.other.com"], [])
     assert next_deliverable(ws, ws.gateway(), "bridge") is None
     denied = [e for e in _audit(ws) if e["action"] == "draft.deliver"]
@@ -339,7 +360,7 @@ def test_bridge_hands_out_approved_drafts(bridge):
 
     draft = build_draft(_orders(ws), {"path": "/api/users/77/orders"}, title="idor")
     save_drafts(ws, ws.gateway(), "tester", [draft])
-    set_status(ws, draft.id, APPROVED)
+    set_status(ws, ws.gateway(), "operator", draft.id, APPROVED)
 
     status, body = call(bridge, "GET", "/v1/drafts/next")
     assert status == 200 and body["id"] == draft.id and body["raw"] == draft.raw()

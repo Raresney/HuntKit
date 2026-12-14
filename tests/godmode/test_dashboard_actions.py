@@ -126,6 +126,16 @@ def test_approve_and_reject_drafts(server):  # noqa: F811
     code, body = _post(server, path, {"status": "approved"})
     assert code == 400 and "id is required" in body["error"]
 
+    audit = AuditLog(ws.path("audit.jsonl")).entries()
+    reviews = [e for e in audit if e.get("action") == "draft.review" and e["kind"] == "outcome"]
+    assert [e["outcome"] for e in reviews] == ["approved", "rejected"]
+    assert {e["actor"] for e in reviews} == {"operator"}
+
+    ws.path("engagement.yaml").write_text("permissions:\n  deny: [draft.review]\n")
+    code, body = _post(server, path, {"id": draft_id, "status": "approved"})
+    assert code == 400 and "policy refused" in body["error"]
+    assert load_draft(ws, draft_id).status == "rejected"  # type: ignore[union-attr]
+
 
 def test_verdicts_go_through_the_gateway(server):  # noqa: F811
     ws = server.ws
