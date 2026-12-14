@@ -40,26 +40,29 @@ HTTP_ANALYST = AgentSpec(
 HYPOTHESIS = AgentSpec(
     name="hypothesis",
     instructions=(
-        "Role: hypothesis writer. You get the analyst's observations. Turn the "
+        "Role: hypothesis writer. You get the analyst's observations and a summary "
+        "of each endpoint they name (parameters, hints, status codes). Turn the "
         "strongest into testable hypotheses mapped to a bug class (idor, ssrf, "
-        "open-redirect, xss, sqli, auth, info-disclosure, other). Each must name a "
-        "concrete next check the operator can run by hand. The observations already "
-        "name the endpoints; use a tool only to settle a real doubt, three calls at "
-        "most, then answer. Confidence is low or medium only. "
+        "open-redirect, xss, sqli, auth, info-disclosure, other). Changing an object "
+        "id to reach another user's data is idor on any method, also when the id is "
+        "in the body. Each hypothesis names a concrete next check the operator can "
+        "run by hand. Confidence is low or medium only: medium when the endpoint "
+        "summary shows the parameter the hypothesis depends on, low otherwise. "
         'Final shape: {"hypotheses": [{"title": "...", "bug_class": "...", '
         '"endpoint": "<endpoint key>", "rationale": "...", "next_check": "...", '
         '"confidence": "low|medium"}]}. At most 10 hypotheses.'
     ),
-    tools=("get_endpoint", "get_exchanges", "list_signals"),
+    tools=(),
 )
 
 REPEATER = AgentSpec(
     name="repeater",
     instructions=(
-        "Role: Repeater drafter. You get hypotheses. For the strongest ones, propose "
-        "one HTTP request each that the operator can send from Burp Repeater to test "
-        "it. Every draft starts from a captured exchange (base_exchange, an id from "
-        "get_exchanges) and lists only what to change: method, path, query (name -> "
+        "Role: Repeater drafter. You get hypotheses and one captured request per "
+        "hypothesis endpoint. For the strongest hypotheses, propose one HTTP request "
+        "each that the operator can send from Burp Repeater to test it. Every draft "
+        "starts from one of those captured requests (base_exchange, its id) and "
+        "lists only what to change: method, path, query (name -> "
         "value, null removes), headers (name -> value, null removes), body. Host, "
         "scheme and port always stay those of the base exchange. Credential headers "
         "(Authorization, Cookie, API keys) can be removed but never given a value. "
@@ -71,7 +74,7 @@ REPEATER = AgentSpec(
         '"changes": {"method": "...", "path": "...", "query": {}, "headers": {}, '
         '"body": "..."}}]}. At most 8 drafts.'
     ),
-    tools=("get_endpoint", "get_exchanges"),
+    tools=(),
 )
 
 PLANNER = AgentSpec(

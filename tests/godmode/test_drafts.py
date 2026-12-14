@@ -198,7 +198,6 @@ def _draft_scripts(ws) -> dict[str, list[str]]:
     scripts = _happy_scripts(ws)
     base = _orders(ws).id
     scripts["Role: Repeater drafter"] = [
-        _j({"tool": "get_exchanges", "args": {"key": "x"}}),
         _j(
             {
                 "final": {

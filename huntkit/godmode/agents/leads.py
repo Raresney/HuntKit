@@ -15,7 +15,7 @@ from typing import Any
 
 from ..traffic.intel import Endpoint, hints_for
 from ..traffic.model import PATH, Exchange
-from ..traffic.templating import template_path
+from .context import endpoint_key
 
 MAX_LEADS = 25
 EXCHANGES_PER_LEAD = 2
@@ -63,8 +63,7 @@ class Lead:
 def _ids_by_endpoint(exchanges: Iterable[Exchange]) -> dict[str, list[str]]:
     out: dict[str, list[str]] = {}
     for ex in sorted(exchanges, key=lambda e: e.id):
-        key = f"{ex.method} {ex.origin}{template_path(ex.path)[0]}"
-        ids = out.setdefault(key, [])
+        ids = out.setdefault(endpoint_key(ex), [])
         if len(ids) < EXCHANGES_PER_LEAD:
             ids.append(ex.id)
     return out

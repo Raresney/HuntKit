@@ -46,7 +46,7 @@ class Tool:
         return f"{self.name}({args}): {self.description}"
 
 
-def _endpoint_summary(ep: Endpoint) -> dict[str, Any]:
+def endpoint_summary(ep: Endpoint) -> dict[str, Any]:
     hints = sorted({h.hint for p in ep.params.values() for h in hints_for(p)})
     return {
         "key": ep.key,
@@ -60,7 +60,7 @@ def _endpoint_summary(ep: Endpoint) -> dict[str, Any]:
 def _list_endpoints(ws: Workspace, args: dict[str, Any]) -> Any:
     hint = args.get("hint")
     limit = min(int(args.get("limit", MAX_LIST)), MAX_LIST)
-    out = [_endpoint_summary(ep) for ep in load_endpoints(ws)]
+    out = [endpoint_summary(ep) for ep in load_endpoints(ws)]
     if hint:
         out = [e for e in out if hint in e["hints"]]
     return out[:limit]

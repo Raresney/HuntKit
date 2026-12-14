@@ -1,6 +1,9 @@
 """Run an investigation: the HTTP analyst, the hypothesis agent, and on request
 the Repeater drafter.
 
+Only the analyst browses the traffic with tools. The other two get what they
+need in the prompt (see ``context.py``) and answer in one reply each.
+
 The orchestrator owns the budget, the gateway and the record. Results are
 written under ``<workspace>/godmode/investigations/<id>/``:
 
@@ -22,9 +25,11 @@ from typing import Any
 from ...core.workspace import Workspace
 from ...utils import filesystem as fs
 from ..drafts.store import save_drafts
+from ..traffic.model import Exchange
 from ..traffic.store import load_endpoints, load_exchanges
 from .agent import AgentFailed, Event, run_agent
 from .budget import BudgetExceeded
+from .context import base_exchanges, endpoint_lines
 from .leads import candidate_leads
 from .llm import AgentLLM, ModelCallFailed, SendRefused
 from .roles import (
@@ -117,10 +122,14 @@ def run_investigation(
         inv.observations, inv.dropped = obs.items, list(obs.dropped)
 
         if inv.observations:
+            named = [o["endpoint"] for o in inv.observations]
             hyp_raw = run_agent(
                 HYPOTHESIS,
                 "Write testable hypotheses from the analyst's observations." + focus,
-                {"analyst observations": json.dumps(inv.observations, indent=2)},
+                {
+                    "analyst observations": json.dumps(inv.observations, indent=2),
+                    "endpoint summaries": endpoint_lines(inventory, named),
+                },
                 llm,
                 Toolbox(ws, llm.gateway, HYPOTHESIS.tools),
                 on_event=record,
@@ -144,14 +153,17 @@ def _draft(
     ws: Workspace,
     llm: AgentLLM,
     inv: Investigation,
-    exchanges: dict[str, Any],
+    exchanges: dict[str, Exchange],
     focus: str,
     record: Event,
 ) -> None:
     raw = run_agent(
         REPEATER,
         "Propose Repeater drafts that test the hypotheses." + focus,
-        {"hypotheses": json.dumps(inv.hypotheses, indent=2)},
+        {
+            "hypotheses": json.dumps(inv.hypotheses, indent=2),
+            **base_exchanges(inv.hypotheses, inv.observations, exchanges),
+        },
         llm,
         Toolbox(ws, llm.gateway, REPEATER.tools),
         on_event=record,
