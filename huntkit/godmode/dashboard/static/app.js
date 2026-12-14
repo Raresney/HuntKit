@@ -1,13 +1,16 @@
 "use strict";
 
-// HuntKit God Mode dashboard. Read-only.
+// HuntKit God Mode dashboard.
+// The page reads JSON from the GET routes and changes the workspace only
+// through the three POST actions (draft approval, verdict, plan step).
 // Every value from the workspace (traffic, agent output, operator notes) goes
 // into the page through textContent or setAttribute, never as markup.
 
 const SVG = "http://www.w3.org/2000/svg";
 const STAGES = ["surface", "lead", "finding", "evidence", "confirmed"];
+const STEP_STATUSES = ["todo", "done", "skipped"];
 const main = document.getElementById("main");
-let state = { hosts: [], host: "" };
+let state = { hosts: [], host: "", csrf: "" };
 
 function el(tag, props, ...children) {
   const node = document.createElement(tag);
@@ -40,6 +43,48 @@ async function api(path, params) {
   const body = await res.json();
   if (!res.ok) throw new Error(body.error || res.statusText);
   return body;
+}
+
+async function post(path, body) {
+  const res = await fetch(path, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { Accept: "application/json", "Content-Type": "application/json", "X-HuntKit-CSRF": state.csrf },
+    body: JSON.stringify(body),
+  });
+  if (res.status === 401) throw new Error("Session expired. Open the URL printed by `huntkit godmode dashboard` again.");
+  const type = res.headers.get("Content-Type") || "";
+  const reply = type.startsWith("application/json") ? await res.json() : { error: await res.text() };
+  if (!res.ok) throw new Error(reply.error || res.statusText);
+  return reply;
+}
+
+// Run an action, show any error next to the control, then redraw the view.
+async function act(status, path, body) {
+  status.className = "status muted";
+  status.textContent = "Saving…";
+  try {
+    await post(path, body);
+    status.textContent = "";
+    render();
+  } catch (err) {
+    status.className = "status error";
+    status.textContent = err.message;
+  }
+}
+
+function button(text, onclick, cls) {
+  return el("button", { type: "button", class: "act" + (cls ? " " + cls : ""), onclick }, text);
+}
+
+function select(options, current, onchange) {
+  const node = el("select", { onchange });
+  for (const value of options) {
+    const opt = el("option", { value }, value);
+    if (value === current) opt.selected = true;
+    node.append(opt);
+  }
+  return node;
 }
 
 function badge(text, cls) {
@@ -248,7 +293,11 @@ async function findingView(id) {
         el("p", { class: "muted" }, `${d.plan.progress[0]}/${d.plan.progress[1]} finished` + (d.plan.author ? `, by ${d.plan.author}` : "") + (d.plan.playbook ? `, playbook ${d.plan.playbook}` : "")),
         table(
           ["step", "status", "kind", "title", "do", "supports if", "refutes if", "evidence"],
-          d.plan.steps.map((s) => [s.id, s.status, s.kind, s.title, s.guidance, s.expect, s.refute, el("span", { class: "mono" }, s.evidence.join(" "))]),
+          d.plan.steps.map((s) => {
+            const note = el("span", { class: "status" });
+            const pick = select(STEP_STATUSES, s.status, (e) => act(note, "/api/actions/plan-step", { finding: f.id, step: s.id, status: e.target.value }));
+            return [s.id, el("span", {}, pick, note), s.kind, s.title, s.guidance, s.expect, s.refute, el("span", { class: "mono" }, s.evidence.join(" "))];
+          }),
         ),
       ]
     : empty("No plan. Create one with `godmode evidence plan new` or `godmode agents plan`.");
@@ -270,6 +319,8 @@ async function findingView(id) {
         ["verdict", d.verdict ? `${d.verdict.verdict} by ${d.verdict.actor}` + (d.verdict.indicator ? `, indicator: ${d.verdict.indicator}` : "") : "none"],
       ]),
     ),
+    el("h2", {}, "Your verdict"),
+    verdictForm(f.id, d.verdict),
     el("h2", {}, "Plan"),
     plan,
     el("h2", {}, "Evidence"),
@@ -280,6 +331,31 @@ async function findingView(id) {
       ? table(["time", "actor", "action", "result"], d.timeline.map((t) => [t.ts, t.actor, t.action, t.outcome ?? (t.allowed ? "allowed" : "refused: " + (t.reason || ""))]))
       : empty("No audit entries."),
   ];
+}
+
+function verdictForm(findingId, current) {
+  const status = el("span", { class: "status" });
+  const indicator = el("input", { type: "text", maxlength: "2000", placeholder: "text the test response shows and the baseline does not", value: current ? current.indicator || "" : "" });
+  const note = el("input", { type: "text", maxlength: "2000", placeholder: "why (optional)", value: current ? current.note || "" : "" });
+  const choice = select(["confirmed", "refuted", "clear"], current ? current.verdict : "confirmed", () => {
+    indicator.disabled = choice.value !== "confirmed";
+    note.disabled = choice.value === "clear";
+  });
+  indicator.disabled = choice.value !== "confirmed";
+  const save = () => act(status, "/api/actions/verdict", {
+    finding: findingId,
+    verdict: choice.value,
+    indicator: choice.value === "confirmed" ? indicator.value : "",
+    note: choice.value === "clear" ? "" : note.value,
+  });
+  return el("div", { class: "form" },
+    el("label", {}, "Verdict ", choice),
+    el("label", { class: "grow" }, "Indicator ", indicator),
+    el("label", { class: "grow" }, "Note ", note),
+    button("Save verdict", save, "primary"),
+    status,
+    el("p", { class: "muted full" }, "A confirmed verdict still needs evidence: the indicator has to appear in a stored test response and not in the baseline."),
+  );
 }
 
 async function showEvidence(box, finding, id) {
@@ -312,6 +388,21 @@ async function traffic() {
   );
 }
 
+// The status changes the draft store allows from each status.
+const DRAFT_MOVES = {
+  proposed: [["Approve", "approved"], ["Reject", "rejected"]],
+  approved: [["Reject", "rejected"]],
+  rejected: [["Approve", "approved"]],
+  delivered: [["Send again", "approved"]],
+};
+
+function draftButtons(d) {
+  const status = el("span", { class: "status" });
+  const moves = (DRAFT_MOVES[d.status] || []).map(([label, to]) =>
+    button(label, () => act(status, "/api/actions/draft-status", { id: d.id, status: to }), to === "approved" ? "primary" : ""));
+  return el("span", { class: "actions" }, moves, status);
+}
+
 async function agents() {
   const [invs, drafts] = await Promise.all([api("/api/investigations"), api("/api/drafts")]);
   const invBlocks = invs.length
@@ -326,7 +417,7 @@ async function agents() {
   return [
     el("h2", {}, "Repeater drafts"),
     drafts.length
-      ? table(["id", "status", "title", "request", "expect", "by"], drafts.map((d) => [el("span", { class: "mono" }, d.id), badge(d.status), d.title + (d.unsafe ? " (unsafe method)" : ""), el("span", { class: "mono" }, `${d.method} ${d.url}`), d.expect, d.author]))
+      ? table(["id", "status", "title", "request", "expect", "by", ""], drafts.map((d) => [el("span", { class: "mono" }, d.id), badge(d.status), d.title + (d.unsafe ? " (unsafe method)" : ""), el("span", { class: "mono" }, `${d.method} ${d.url}`), d.expect, d.author, draftButtons(d)]))
       : empty("No drafts."),
     invBlocks,
   ];
@@ -352,8 +443,9 @@ async function render() {
 
 async function start() {
   try {
-    const o = await api("/api/overview");
+    const [o, session] = await Promise.all([api("/api/overview"), api("/api/session")]);
     state.hosts = o.hosts;
+    state.csrf = session.csrf;
     document.getElementById("program").textContent = o.program;
   } catch (err) {
     main.replaceChildren(el("p", { class: "error" }, err.message));

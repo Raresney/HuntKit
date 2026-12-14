@@ -1,4 +1,4 @@
-"""`huntkit godmode dashboard`: serve the read-only web view of a workspace."""
+"""`huntkit godmode dashboard`: serve the web view of a workspace."""
 
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ def dashboard_cmd(
         True, "--open/--no-open", help="Open the dashboard in your default browser."
     ),
 ) -> None:
-    """Serve a read-only web dashboard for a workspace until Ctrl+C."""
+    """Serve the web dashboard for a workspace until Ctrl+C."""
     require(FEATURE)
     ws = _open(ctx, program)
     try:
@@ -47,7 +47,7 @@ def dashboard_cmd(
         raise typer.Exit(1) from exc
 
     term.banner(f"dashboard  ->  {ws.program}")
-    term.ok(f"listening on {server.origin} (loopback only, read-only)")
+    term.ok(f"listening on {server.origin} (loopback only)")
     term.info(f"open: {server.login_url}")
     term.info("the link signs this browser in; keep it to yourself. Ctrl+C stops the dashboard.")
     if browser:

@@ -1,4 +1,4 @@
-"""G7: the read-only web dashboard over one workspace."""
+"""G7: the web dashboard over one workspace."""
 
 from __future__ import annotations
 

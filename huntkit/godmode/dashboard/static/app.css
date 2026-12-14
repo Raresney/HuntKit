@@ -352,3 +352,67 @@ pre {
   grid-template-columns: 1fr 1fr;
   gap: 14px;
 }
+
+/* actions */
+input[type="text"] {
+  font: inherit;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 5px 8px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+input:disabled,
+select:disabled {
+  opacity: 0.5;
+}
+
+button.act {
+  padding: 3px 10px;
+  margin-right: 4px;
+}
+
+button.primary {
+  background: var(--accent);
+  border-color: transparent;
+  color: #fff;
+}
+
+.actions {
+  white-space: nowrap;
+}
+
+.form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px;
+}
+
+.form label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.form label.grow {
+  flex: 1 1 260px;
+}
+
+.form .full {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.status {
+  margin-left: 6px;
+  font-size: 12px;
+}
