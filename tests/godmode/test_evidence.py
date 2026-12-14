@@ -295,7 +295,7 @@ def test_timeline_collects_finding_evidence_and_draft_entries(tmp_path):
     draft = build_draft(base, {"path": "/api/users/77/orders"}, title="idor")
     gw = ws.gateway()
     save_drafts(ws, gw, "repeater", [draft])
-    set_status(ws, draft.id, APPROVED)
+    set_status(ws, gw, "operator", draft.id, APPROVED)
     mark_delivered(ws, gw, "burp-bridge", draft.id)
     _finding(ws, title="unrelated")
     finding = _finding(ws, drafts=[draft.id])

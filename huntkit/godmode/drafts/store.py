@@ -3,9 +3,10 @@
 One file per draft, ``godmode/drafts/<id>.json``, so the CLI approving one
 draft and the bridge delivering another never rewrite the same file.
 
-Every draft is cleared by the policy gateway twice: ``draft.create`` (R0)
-when it is saved, and ``draft.deliver`` (R1) when the bridge hands it to Burp.
-Both are scoped to the draft's host.
+Every draft is cleared by the policy gateway three times: ``draft.create``
+(R0) when it is saved, ``draft.review`` (R0) when the operator approves or
+rejects it, and ``draft.deliver`` (R1) when the bridge hands it to Burp. All
+three are scoped to the draft's host.
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ from pathlib import Path
 from ...core.workspace import Workspace
 from ...policy import ActionRequest, Gateway
 from ...utils import filesystem as fs
-from ..actions import DRAFT_CREATE, DRAFT_DELIVER
+from ..actions import DRAFT_CREATE, DRAFT_DELIVER, DRAFT_REVIEW
 from .model import APPROVED, DELIVERED, PROPOSED, REJECTED, Draft, DraftError
 
 ROOT = ("godmode", "drafts")
@@ -93,17 +94,42 @@ def save_drafts(ws: Workspace, gateway: Gateway, actor: str, drafts: Iterable[Dr
     return result
 
 
-def set_status(ws: Workspace, draft_id: str, status: str) -> Draft:
-    """Move one draft to ``status``; raise DraftError for an unknown id or a bad move."""
+def _move(ws: Workspace, draft_id: str, status: str) -> tuple[Draft, Draft]:
+    """Check a move without writing it; return the stored draft and the moved one."""
     draft = load_draft(ws, draft_id)
     if draft is None:
         raise DraftError(f"no draft {draft_id}")
+    if status != draft.status and status not in _MOVES.get(draft.status, set()):
+        raise DraftError(f"{draft_id} is {draft.status}; it cannot become {status}")
+    return draft, draft.with_status(status)
+
+
+def _agent_actors() -> frozenset[str]:
+    # Imported here: the agents package imports this module.
+    from ..agents.roles import HTTP_ANALYST, HYPOTHESIS, PLANNER, REPEATER
+
+    return frozenset(spec.name for spec in (HTTP_ANALYST, HYPOTHESIS, REPEATER, PLANNER))
+
+
+def set_status(ws: Workspace, gateway: Gateway, actor: str, draft_id: str, status: str) -> Draft:
+    """Approve or reject one draft, or put a delivered one back to approved.
+
+    The gateway decides first and the outcome goes to the audit log. Agents
+    cannot review drafts, and delivery is only recorded by ``mark_delivered``.
+    """
+    if actor in _agent_actors():
+        raise DraftError("agents cannot approve or reject drafts; the operator does")
+    if status not in (APPROVED, REJECTED):
+        raise DraftError(f"status must be {APPROVED} or {REJECTED}, not {status!r}")
+    draft, updated = _move(ws, draft_id, status)
     if status == draft.status:
         return draft
-    if status not in _MOVES.get(draft.status, set()):
-        raise DraftError(f"{draft_id} is {draft.status}; it cannot become {status}")
-    updated = draft.with_status(status)
+    request = ActionRequest(actor, DRAFT_REVIEW, draft.host, {"draft": draft.id, "status": status})
+    decision = gateway.check(request)
+    if not decision.allowed:
+        raise DraftError(f"policy refused the review: {decision.reason}")
     _write(ws, updated)
+    gateway.report(request, status, draft.id)
     return updated
 
 
@@ -123,7 +149,8 @@ def mark_delivered(ws: Workspace, gateway: Gateway, actor: str, draft_id: str) -
         raise DraftError(f"no draft {draft_id}")
     if current.status != APPROVED:
         raise DraftError(f"{draft_id} is {current.status}, not approved")
-    draft = set_status(ws, draft_id, DELIVERED)
+    _, draft = _move(ws, draft_id, DELIVERED)
+    _write(ws, draft)
     request = ActionRequest(actor, DRAFT_DELIVER, draft.host, {"draft": draft.id})
     gateway.report(request, "delivered", draft.id)
     return draft
