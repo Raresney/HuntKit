@@ -10,11 +10,14 @@ must start from a stored exchange and pass the draft rules in
 
 from __future__ import annotations
 
+import re
+import urllib.parse
 from dataclasses import dataclass, field
 from typing import Any
 
 from ..drafts.model import Draft, DraftError, build_draft
 from ..traffic.model import Exchange
+from ..traffic.templating import template_path
 from .agent import AgentSpec
 
 HTTP_ANALYST = AgentSpec(
@@ -40,27 +43,32 @@ HTTP_ANALYST = AgentSpec(
 HYPOTHESIS = AgentSpec(
     name="hypothesis",
     instructions=(
-        "Role: hypothesis writer. You get the analyst's observations. Turn the "
+        "Role: hypothesis writer. You get the analyst's observations and a summary "
+        "of each endpoint they name (parameters, hints, status codes). Turn the "
         "strongest into testable hypotheses mapped to a bug class (idor, ssrf, "
-        "open-redirect, xss, sqli, auth, info-disclosure, other). Each must name a "
-        "concrete next check the operator can run by hand. The observations already "
-        "name the endpoints; use a tool only to settle a real doubt, three calls at "
-        "most, then answer. Confidence is low or medium only. "
+        "open-redirect, xss, sqli, auth, info-disclosure, other). Changing an object "
+        "id to reach another user's data is idor on any method, also when the id is "
+        "in the body. Each hypothesis names a concrete next check the operator can "
+        "run by hand. Confidence is low or medium only: medium when the endpoint "
+        "summary shows the parameter the hypothesis depends on, low otherwise. "
         'Final shape: {"hypotheses": [{"title": "...", "bug_class": "...", '
         '"endpoint": "<endpoint key>", "rationale": "...", "next_check": "...", '
         '"confidence": "low|medium"}]}. At most 10 hypotheses.'
     ),
-    tools=("get_endpoint", "get_exchanges", "list_signals"),
+    tools=(),
 )
 
 REPEATER = AgentSpec(
     name="repeater",
     instructions=(
-        "Role: Repeater drafter. You get hypotheses. For the strongest ones, propose "
-        "one HTTP request each that the operator can send from Burp Repeater to test "
-        "it. Every draft starts from a captured exchange (base_exchange, an id from "
-        "get_exchanges) and lists only what to change: method, path, query (name -> "
-        "value, null removes), headers (name -> value, null removes), body. Host, "
+        "Role: Repeater drafter. You get hypotheses and one captured request per "
+        "hypothesis endpoint. For the strongest hypotheses, propose one HTTP request "
+        "each that the operator can send from Burp Repeater to test it. Every draft "
+        "starts from one of those captured requests (base_exchange, its id) and "
+        "lists only what to change: method, path, query (name -> "
+        "value, null removes), headers (name -> value, null removes), body. path is "
+        "the path alone with real values (/api/orders/77), never the full URL or a "
+        "{placeholder}. Host, "
         "scheme and port always stay those of the base exchange. Credential headers "
         "(Authorization, Cookie, API keys) can be removed but never given a value. "
         "Prefer the smallest change that tests the hypothesis; avoid PUT, PATCH and "
@@ -71,7 +79,7 @@ REPEATER = AgentSpec(
         '"changes": {"method": "...", "path": "...", "query": {}, "headers": {}, '
         '"body": "..."}}]}. At most 8 drafts.'
     ),
-    tools=("get_endpoint", "get_exchanges"),
+    tools=(),
 )
 
 PLANNER = AgentSpec(
@@ -96,6 +104,7 @@ PLANNER = AgentSpec(
 )
 
 MAX_DRAFTS = 8
+_METHOD_PREFIX = re.compile(r"^[A-Z]+\s+")
 
 BUG_CLASSES = {"idor", "ssrf", "open-redirect", "xss", "sqli", "auth", "info-disclosure", "other"}
 CONFIDENCE = {"low", "medium"}
@@ -176,6 +185,30 @@ def check_hypotheses(result: dict[str, Any], endpoints: set[str]) -> Checked:
     return out
 
 
+def _plain_changes(changes: Any, base: Exchange) -> Any:
+    """Undo the usual small-model slips in ``changes.path`` before the strict rules run.
+
+    Models often copy the endpoint key or the full URL into ``path``. When that
+    points at the base exchange's own origin, keep only the path; when it is the
+    endpoint template itself (``/users/{int}``), the path is not being changed.
+    Anything else is left alone for ``build_draft`` to judge.
+    """
+    if not isinstance(changes, dict) or not isinstance(changes.get("path"), str):
+        return changes
+    path = _METHOD_PREFIX.sub("", changes["path"].strip())
+    if "://" in path:
+        parts = urllib.parse.urlsplit(path)
+        if f"{parts.scheme}://{parts.netloc}" != base.origin or parts.query:
+            return changes
+        path = parts.path or "/"
+    out = dict(changes)
+    if path == template_path(urllib.parse.urlsplit(base.url).path or "/")[0]:
+        del out["path"]
+    else:
+        out["path"] = path
+    return out
+
+
 def check_drafts(
     result: dict[str, Any],
     exchanges: dict[str, Exchange],
@@ -204,7 +237,7 @@ def check_drafts(
         try:
             draft = build_draft(
                 base,
-                item.get("changes"),
+                _plain_changes(item.get("changes"), base),
                 title=title,
                 rationale=str(item.get("rationale", "")),
                 expect=str(item.get("expect", "")),

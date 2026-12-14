@@ -480,6 +480,15 @@ Private track (this repo):
     browser (approving drafts, verdicts, plan steps) are a later slice; the
     CLI stays the way to change anything.
 
+13. Agents on a local model. Done: only the HTTP analyst browses the traffic
+    with tools, starting from HuntKit's own candidate leads. The hypothesis
+    writer gets a summary of each endpoint the analyst named, and the drafter
+    gets one captured request per hypothesis endpoint, so both answer in one
+    reply. Each step in `events.jsonl` records how long its model call took.
+    On a 6 GB laptop GPU a full run with `--drafts` took 152 seconds on
+    `qwen2.5:7b`, which fits the card. On `qwen2.5:14b`, which spills to the
+    CPU, the same run took about 16 minutes.
+
 Every row of the feature catalog is now available.
 
 Public track (`HuntKit`), merged into Pro as each piece lands:
