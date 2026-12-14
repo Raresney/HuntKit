@@ -112,13 +112,13 @@ def server(tmp_path):
     srv.server_close()
 
 
-def _req(srv, path, *, method="GET", cookie=True, headers=None):
+def _req(srv, path, *, method="GET", cookie=True, headers=None, body=None):
     conn = http.client.HTTPConnection("127.0.0.1", srv.port, timeout=5)
     sent = {"Host": f"127.0.0.1:{srv.port}"}
     if cookie:
         sent["Cookie"] = f"{COOKIE}={TOKEN}"
     sent.update(headers or {})
-    conn.request(method, path, headers=sent)
+    conn.request(method, path, body=body, headers=sent)
     resp = conn.getresponse()
     body = resp.read()
     conn.close()
@@ -190,7 +190,7 @@ def test_cross_site_and_wrong_host_are_refused(server):
     assert _req(server, "/", headers={"Sec-Fetch-Site": "cross-site"})[0].status == 403
     assert _req(server, "/", headers={"Sec-Fetch-Site": "same-site"})[0].status == 403
     assert _req(server, "/", headers={"Sec-Fetch-Site": "same-origin"})[0].status == 200
-    for method in ("POST", "PUT", "PATCH", "DELETE"):
+    for method in ("PUT", "PATCH", "DELETE"):
         assert _req(server, "/api/overview", method=method)[0].status == 405
 
 

@@ -489,6 +489,16 @@ Private track (this repo):
     `qwen2.5:7b`, which fits the card. On `qwen2.5:14b`, which spills to the
     CPU, the same run took about 16 minutes.
 
+14. G7, dashboard actions. Done: the Agents page approves and rejects drafts,
+    and a finding's page records or clears the operator's verdict and sets
+    the status of each plan step. Each action is a POST that calls the same
+    store function as its CLI command, so the same rules hold. Verdicts and
+    plan edits pass the gateway as `operator` and land in the audit log, and
+    each action checks the license feature of its command. On top of the
+    read-only guards, a POST needs the dashboard's own `Origin`, a JSON
+    content type, an `X-HuntKit-CSRF` header matching a second random token
+    from `/api/session`, and a body of at most 16 KB.
+
 Every row of the feature catalog is now available.
 
 Public track (`HuntKit`), merged into Pro as each piece lands:

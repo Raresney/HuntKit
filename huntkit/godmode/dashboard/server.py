@@ -1,8 +1,9 @@
-"""The local dashboard server: a read-only web view of one workspace.
+"""The local dashboard server: a web view of one workspace.
 
-It serves three static files and a set of GET routes that return JSON from
-``data.py``. Nothing it does writes to the workspace or sends anything to a
-target or a model. Each guard below blocks a specific way in:
+It serves three static files, a set of GET routes that return JSON from
+``data.py``, and three POST actions from ``actions.py`` (approve or reject a
+draft, record a verdict, update a plan step). Nothing it does sends anything
+to a target or a model. Each guard below blocks a specific way in:
 
 - It binds to a loopback address only.
 - The operator opens ``/?t=<token>`` once, from the URL the CLI prints. The
@@ -13,7 +14,11 @@ target or a model. Each guard below blocks a specific way in:
   page that rebinds its DNS name to 127.0.0.1.
 - A request whose ``Origin`` is not the dashboard's own, or whose
   ``Sec-Fetch-Site`` says it came from another site, is refused.
-- Only GET and HEAD are served, so there is nothing to forge.
+- A POST must also carry the dashboard's own ``Origin``, a JSON content type
+  (which a cross-site form cannot send without a preflight the server never
+  answers), and an ``X-HuntKit-CSRF`` header equal to a second random token
+  the page reads from ``/api/session``. Its body is a JSON object of at most
+  ``MAX_ACTION_BODY`` bytes. Every other method gets a 405.
 - Pages carry a strict Content-Security-Policy (no inline script, no third
   party, no framing), ``nosniff`` and ``no-referrer``. The browser code puts
   workspace text in the page as text, never as markup.
@@ -34,7 +39,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 from ...core.workspace import Workspace
-from . import data
+from . import actions, data
 
 log = logging.getLogger("huntkit.godmode.dashboard")
 
@@ -50,6 +55,9 @@ CSP = (
     "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 )
 SAFE_FETCH_SITES = {"same-origin", "none"}
+CSRF_HEADER = "X-HuntKit-CSRF"
+MAX_ACTION_BODY = 16 * 1024
+BODY_TIMEOUT = 5.0
 
 
 class DashboardError(ValueError):
@@ -101,6 +109,7 @@ class DashboardServer(ThreadingHTTPServer):
             raise DashboardError("dashboard token is too short")
         self.ws = ws
         self.token = token
+        self.csrf = new_token()
         super().__init__((host, port), DashboardHandler)
 
     @property
@@ -125,6 +134,9 @@ class DashboardServer(ThreadingHTTPServer):
 
     def token_ok(self, value: str) -> bool:
         return hmac.compare_digest(value.encode(), self.token.encode())
+
+    def csrf_ok(self, value: str) -> bool:
+        return hmac.compare_digest(value.encode(), self.csrf.encode())
 
 
 class DashboardHandler(BaseHTTPRequestHandler):
@@ -203,6 +215,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
         elif url.path.startswith("/static/") and url.path[8:] in STATIC:
             name = url.path[8:]
             self._body(200, STATIC[name], _static(name))
+        elif url.path == "/api/session":
+            self._json(200, {"csrf": self.server.csrf})
         elif url.path in ROUTES:
             self._api(url.path, query)
         else:
@@ -231,7 +245,77 @@ class DashboardHandler(BaseHTTPRequestHandler):
             log.exception("dashboard route %s failed", path)
             self._json(500, {"error": "internal error, see the terminal"})
 
-    def _refuse(self) -> None:
-        self._text(405, "the dashboard is read-only")
+    def do_POST(self) -> None:  # noqa: N802 - http.server naming
+        # Read the body before any refusal: closing with unread data makes
+        # Windows reset the connection, and the client never sees the answer.
+        body = self._read_body()
+        if not self._guard():
+            return
+        origin = (self.headers.get("Origin") or "").lower()
+        if origin not in self.server.allowed_origins():
+            self._text(403, "actions need the dashboard's own Origin")
+            return
+        if not self.server.token_ok(self._cookie()):
+            self._text(401, "open the URL printed by `huntkit godmode dashboard` to sign in")
+            return
+        if not self.server.csrf_ok(self.headers.get(CSRF_HEADER, "")):
+            self._text(403, "missing or wrong CSRF token; reload the page")
+            return
+        path = urlsplit(self.path).path
+        if path not in actions.ACTIONS:
+            self._text(404, "not found")
+            return
+        payload = self._payload(body)
+        if payload is not None:
+            self._act(path, payload)
 
-    do_POST = do_PUT = do_PATCH = do_DELETE = _refuse  # noqa: N815
+    def _read_body(self) -> bytes | None:
+        """The request body, or None when its length is missing or over the limit."""
+        try:
+            length = int(self.headers.get("Content-Length", ""))
+        except ValueError:
+            return None
+        if not 0 <= length <= MAX_ACTION_BODY:
+            self.close_connection = True
+            return None
+        self.connection.settimeout(BODY_TIMEOUT)
+        try:
+            return self.rfile.read(length)
+        except OSError:
+            self.close_connection = True
+            return None
+
+    def _payload(self, body: bytes | None) -> dict[str, Any] | None:
+        kind = self.headers.get("Content-Type", "").split(";")[0].strip().lower()
+        if kind != "application/json":
+            self._text(415, "actions take application/json")
+            return None
+        if body is None:
+            self._text(413, f"actions need a Content-Length of at most {MAX_ACTION_BODY} bytes")
+            return None
+        try:
+            payload = json.loads(body)
+        except ValueError:
+            payload = None
+        if not isinstance(payload, dict):
+            self._json(400, {"error": "the body must be a JSON object"})
+            return None
+        return payload
+
+    def _act(self, path: str, payload: dict[str, Any]) -> None:
+        try:
+            self._json(200, actions.ACTIONS[path](self.server.ws, payload))
+        except actions.NotLicensed as exc:
+            self._json(403, {"error": str(exc)})
+        except actions.ActionError as exc:
+            self._json(400, {"error": str(exc)})
+        except data.NotFound as exc:
+            self._json(404, {"error": f"not found: {exc}"})
+        except Exception:  # never leak a traceback to the page
+            log.exception("dashboard action %s failed", path)
+            self._json(500, {"error": "internal error, see the terminal"})
+
+    def _refuse(self) -> None:
+        self._text(405, "method not allowed")
+
+    do_PUT = do_PATCH = do_DELETE = _refuse  # noqa: N815
