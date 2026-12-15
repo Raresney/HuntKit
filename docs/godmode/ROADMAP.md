@@ -506,6 +506,18 @@ Private track (this repo):
     scope cannot be approved. Agents cannot review drafts, and the move to
     delivered stays with the bridge.
 
+16. Distribution kit. Done: `scripts/godmode/build_release.py` builds the
+    buyer bundle (wheel, Burp jar, install guide, both license texts,
+    SHA256SUMS, zip) and audits the wheel and jar first: required files
+    present, no private key, license file, issuing script, test or workspace
+    data. The wheel now ships `huntkit/godmode/LICENSE` and its metadata
+    names both licenses. `issue_license.py` appends every license to a
+    ledger (token hash only) and lists it. Buyer guide in
+    [INSTALL.md](INSTALL.md), release checklist in
+    [BURP_TEST.md](BURP_TEST.md), sales copy draft in
+    [SALES_PAGE.md](SALES_PAGE.md). Open: price, payment provider, support
+    address, refund terms, the release version, and where the page lives.
+
 Every row of the feature catalog is now available.
 
 Public track (`HuntKit`), merged into Pro as each piece lands:

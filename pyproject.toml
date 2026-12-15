@@ -8,7 +8,8 @@ version = "0.4.0"
 description = "Local-first bug bounty recon, methodology & workflow framework for authorised testing."
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "MIT" }
+# The Standard core is MIT; huntkit/godmode is proprietary (huntkit/godmode/LICENSE).
+license = { text = "MIT (Standard core); proprietary (huntkit/godmode)" }
 authors = [{ name = "Raresney" }]
 keywords = ["bugbounty", "recon", "security", "pentest", "cli", "osint", "framework"]
 classifiers = [
@@ -51,7 +52,7 @@ Issues = "https://github.com/Raresney/HuntKit/issues"
 include = ["huntkit*"]
 
 [tool.setuptools.package-data]
-huntkit = ["py.typed", "data/**/*", "godmode/dashboard/static/*"]
+huntkit = ["py.typed", "data/**/*", "godmode/LICENSE", "godmode/dashboard/static/*"]
 
 # ---- tooling -------------------------------------------------------------
 [tool.ruff]
