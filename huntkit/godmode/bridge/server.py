@@ -41,7 +41,7 @@ from ..drafts.store import mark_delivered, next_deliverable
 from ..evidence.capture import capture_pair
 from ..evidence.model import EvidenceError
 from ..evidence.store import add_evidence, assess_finding, list_findings
-from ..traffic.importers import exchange_from_raw
+from ..traffic.importers import TrafficImportError, exchange_from_raw
 from ..traffic.store import ImportResult, import_exchanges
 
 log = logging.getLogger("huntkit.godmode.bridge")
@@ -56,6 +56,8 @@ MAX_ITEMS = 500
 # client gets the answer instead of a reset; past it the connection is cut.
 DRAIN_LIMIT = 1024 * 1024
 DRAIN_TIMEOUT = 2.0
+# A client that stops sending its body is cut off after this many seconds.
+BODY_TIMEOUT = 30.0
 
 
 class BridgeError(ValueError):
@@ -162,12 +164,11 @@ class BridgeServer(ThreadingHTTPServer):
         for i, item in enumerate(items):
             try:
                 url, req, resp, method, status = parse_item(item)
-            except BadItem as exc:
+                ex = exchange_from_raw(SOURCE, url, req, resp, method=method, status=status)
+            except (BadItem, TrafficImportError) as exc:
                 errors.append(f"item {i}: {exc}")
                 continue
-            exchanges.append(
-                exchange_from_raw(SOURCE, url, req, resp, method=method, status=status)
-            )
+            exchanges.append(ex)
         # One writer at a time: the store rewrites its files on every import.
         with self._lock:
             result = import_exchanges(self.ws, exchanges, actor=ACTOR)
@@ -231,9 +232,10 @@ class BridgeServer(ThreadingHTTPServer):
         for i, item in enumerate(items):
             try:
                 url, req, resp, method, status = parse_item(item)
-            except BadItem as exc:
+                cap = capture_pair(SOURCE, url, req, resp, method=method, status=status)
+            except (BadItem, TrafficImportError) as exc:
                 raise BadItem(f"item {i}: {exc}") from exc
-            captures.append(capture_pair(SOURCE, url, req, resp, method=method, status=status))
+            captures.append(cap)
         with self._lock:
             gateway = self.ws.gateway()
             result = add_evidence(
@@ -346,7 +348,12 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return
         # Read the body before any other answer, so the client is never cut off
         # mid-upload (Windows resets connections that close with unread data).
-        raw = self.rfile.read(length)
+        self.connection.settimeout(BODY_TIMEOUT)
+        try:
+            raw = self.rfile.read(length)
+        except OSError:
+            self.close_connection = True
+            return
         if self.path not in (f"{API}/exchanges", f"{API}/drafts/ack", f"{API}/evidence"):
             self._send(404, {"error": "not found"})
             return

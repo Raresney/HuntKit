@@ -29,8 +29,8 @@ DELIVERED = "delivered"
 STATUSES = (PROPOSED, APPROVED, REJECTED, DELIVERED)
 
 METHODS = frozenset({"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"})
-# Methods that usually change server state; the CLI flags them.
-UNSAFE_METHODS = frozenset({"PUT", "PATCH", "DELETE"})
+# Methods that usually change server state; the CLI and Burp flag them.
+UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 # Headers the request line and Burp own; a draft may not set them.
 RESERVED_HEADERS = frozenset(
     {"host", "content-length", "transfer-encoding", "connection", "upgrade", "te"}
@@ -173,14 +173,21 @@ def _query(value: Any, base: str) -> str:
     if not isinstance(value, dict):
         raise DraftError("query must be an object of name -> value")
     pairs = urllib.parse.parse_qsl(base, keep_blank_values=True)
-    current = dict(pairs)
     for name, val in value.items():
         name = _clean(name, "query name", 200)
         if val is None:
-            current.pop(name, None)
+            pairs = [(k, v) for k, v in pairs if k != name]
             continue
-        current[name] = _clean(val, f"query value for {name}", MAX_HEADER_VALUE)
-    return urllib.parse.urlencode(list(current.items()))
+        val = _clean(val, f"query value for {name}", MAX_HEADER_VALUE)
+        # Replace the first occurrence in place and drop later repeats of a
+        # changed name; names the model does not touch keep all their values.
+        if any(k == name for k, _ in pairs):
+            first = next(i for i, (k, _) in enumerate(pairs) if k == name)
+            pairs = [p for i, p in enumerate(pairs) if p[0] != name or i == first]
+            pairs[first] = (name, val)
+        else:
+            pairs.append((name, val))
+    return urllib.parse.urlencode(pairs)
 
 
 def _headers(value: Any, base: tuple[tuple[str, str], ...]) -> tuple[tuple[str, str], ...]:

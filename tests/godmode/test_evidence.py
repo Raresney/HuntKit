@@ -174,6 +174,9 @@ def test_add_evidence_stores_hashed_files_and_refuses_other_hosts(tmp_path):
 
     item = result.added[0]
     folder = ws.path("evidence", fid, "items", item.id)
+    # a store cut off before item.json is written again, not called a duplicate
+    (folder / "item.json").unlink()
+    assert len(_add(ws, fid, BASE_XML, BASELINE).added) == 1
     assert sorted(p.name for p in folder.iterdir()) == ["item.json", "request.txt", "response.txt"]
     assert Item.from_dict(json.loads((folder / "item.json").read_text())) == item
     assert item.kind == BASELINE and item.status == 200 and item.source == "burp"

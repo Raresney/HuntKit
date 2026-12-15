@@ -21,6 +21,11 @@ MIN_REFLECT = 4
 
 Headers = list[tuple[str, str]]
 
+
+class BadUrl(ValueError):
+    """The URL of an exchange cannot be read (for example a port out of range)."""
+
+
 _MULTIPART_PART = re.compile(
     r'(name="(?P<name>[^"]*)"[^\r\n]*\r?\n(?:[^\r\n]+\r?\n)*\r?\n)(?P<value>.*?)(?=\r?\n--)',
     re.DOTALL,
@@ -140,7 +145,14 @@ def build_exchange(
     parts = urlsplit(url)
     scheme = (parts.scheme or "http").lower()
     host = (parts.hostname or header(request_headers, "host").split(":")[0]).lower()
-    port = parts.port or (443 if scheme == "https" else 80)
+    try:
+        port = parts.port or (443 if scheme == "https" else 80)
+    except ValueError as exc:  # out of range or not a number
+        raise BadUrl(f"bad port in {url[:200]!r}") from exc
+    if "@" in parts.netloc:  # user:password@host never reaches the disk
+        counter.add()
+        netloc = parts.netloc.rpartition("@")[2]
+        parts = parts._replace(netloc=netloc)
 
     query_pairs = [(k, redact_value(k, v, counter)) for k, v in parse_qsl(parts.query, True)]
     params = [Param(k, QUERY, v) for k, v in query_pairs]

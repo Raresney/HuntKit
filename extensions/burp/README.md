@@ -110,8 +110,9 @@ carries an `Origin` header, so a web page in a browser cannot reach it.
 - `POST /v1/exchanges` takes
   `{"items": [{"url", "method", "request", "response", "status"}]}`, where
   `request` and `response` are base64 raw HTTP messages. The limits are
-  16 MiB per body and 500 items per batch. The extension cuts responses at
-  1 MiB.
+  16 MiB per body and 500 items per batch, and a client that stops sending
+  its body is cut off after 30 seconds. The extension cuts requests and
+  responses at 1 MiB each and keeps a batch under 8 MiB.
 - `GET /v1/drafts/next` returns the oldest approved draft whose host is still
   in scope, as `{"id", "title", "url", "method", "unsafe", "raw"}`, or
   `{"id": null}` when none is waiting. `raw` is the HTTP/1.1 request text.
@@ -119,7 +120,7 @@ carries an `Origin` header, so a web page in a browser cannot reach it.
   Repeater and marks it delivered. A draft that was never acknowledged stays
   approved and comes back on the next fetch.
 - `GET /v1/findings` returns `{"count", "findings"}`, where `findings` is one
-  line per finding that is not refused, with id, host, confidence and title
+  line per finding that is not refuted, with id, host, confidence and title
   separated by tabs.
 - `POST /v1/evidence` takes `{"finding", "kind", "note", "items": [...]}`,
   with items shaped as for `/v1/exchanges`, and returns `{"finding", "added",

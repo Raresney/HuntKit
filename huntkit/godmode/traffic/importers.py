@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from .model import Exchange
-from .parse import Headers, build_exchange, split_raw, status_from_line
+from .parse import BadUrl, Headers, build_exchange, split_raw, status_from_line
 
 # Exports bigger than this are refused instead of read into memory.
 MAX_FILE = 256 * 1024 * 1024
@@ -70,7 +70,8 @@ def exchange_from_raw(
     """Build a redacted exchange from raw HTTP messages (Burp XML, the live bridge).
 
     The method falls back to the request line, and ``status`` is used only when
-    the raw response has no status line.
+    the raw response has no status line. An unreadable URL raises
+    TrafficImportError.
     """
     line, req_headers, req_body = split_raw(raw_request)
     resp_headers: Headers = []
@@ -78,18 +79,21 @@ def exchange_from_raw(
     if raw_response:
         resp_line, resp_headers, resp_body = split_raw(raw_response)
         status = status_from_line(resp_line) or status
-    return build_exchange(
-        source=source,
-        method=(method or line.split(" ")[0] or "GET").strip(),
-        url=url,
-        request_headers=req_headers,
-        request_body=req_body,
-        status=status,
-        response_headers=resp_headers,
-        response_body=resp_body,
-        mime=mime,
-        response_length=response_length,
-    )
+    try:
+        return build_exchange(
+            source=source,
+            method=(method or line.split(" ")[0] or "GET").strip(),
+            url=url,
+            request_headers=req_headers,
+            request_body=req_body,
+            status=status,
+            response_headers=resp_headers,
+            response_body=resp_body,
+            mime=mime,
+            response_length=response_length,
+        )
+    except BadUrl as exc:
+        raise TrafficImportError(str(exc)) from exc
 
 
 @dataclass(frozen=True)
@@ -142,19 +146,28 @@ def burp_items(data: str) -> list[BurpItem]:
 
 
 def parse_burp(data: str) -> list[Exchange]:
-    return [
-        exchange_from_raw(
-            BURP,
-            it.url,
-            it.request,
-            it.response,
-            method=it.method,
-            status=it.status,
-            mime=it.mime,
-            response_length=it.length,
-        )
-        for it in burp_items(data)
-    ]
+    """Exchanges from a Burp export; an item with an unreadable URL is skipped."""
+    out = []
+    for it in burp_items(data):
+        try:
+            ex = exchange_from_raw(
+                BURP,
+                it.url,
+                it.request,
+                it.response,
+                method=it.method,
+                status=it.status,
+                mime=it.mime,
+                response_length=it.length,
+            )
+        except TrafficImportError:
+            continue
+        out.append(ex)
+    return out
+
+
+def _obj(value: Any) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
 
 
 def _har_headers(items: Any) -> Headers:
@@ -181,20 +194,20 @@ def parse_har(data: str) -> list[Exchange]:
         req = entry.get("request") if isinstance(entry, dict) else None
         if not isinstance(req, dict) or not req.get("url"):
             continue
-        resp = entry.get("response") or {}
-        post = req.get("postData") or {}
+        resp = _obj(entry.get("response"))
+        post = _obj(req.get("postData"))
         req_headers = _har_headers(req.get("headers"))
         body = str(post.get("text") or "")
         if post.get("mimeType") and not any(k.lower() == "content-type" for k, _ in req_headers):
             req_headers.append(("Content-Type", str(post["mimeType"])))
 
-        content = resp.get("content") or {}
+        content = _obj(resp.get("content"))
         resp_body = _decode(str(content.get("text") or ""), content.get("encoding") == "base64")
         status = resp.get("status")
         size = content.get("size")
 
-        out.append(
-            build_exchange(
+        try:
+            ex = build_exchange(
                 source=HAR,
                 method=str(req.get("method") or "GET"),
                 url=str(req["url"]),
@@ -206,7 +219,9 @@ def parse_har(data: str) -> list[Exchange]:
                 mime=str(content.get("mimeType") or "").split(";")[0].strip(),
                 response_length=size if isinstance(size, int) and size >= 0 else None,
             )
-        )
+        except BadUrl:
+            continue  # skip the entry, keep the rest of the file
+        out.append(ex)
     return out
 
 

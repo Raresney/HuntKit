@@ -70,19 +70,25 @@ public final class HuntKitExtension implements BurpExtension {
                     }
                     api.logging().logToOutput("HuntKit: queued " + queued + " item(s)");
                 });
-                List<Capture> pairs = new ArrayList<>();
+                // Count now, copy the messages only when the item is clicked.
+                List<HttpRequestResponse> withResponse = new ArrayList<>();
                 for (HttpRequestResponse rr : selected) {
                     if (rr.hasResponse()) {
-                        pairs.add(capture(rr.request(), rr.response()));
+                        withResponse.add(rr);
                     }
                 }
-                if (pairs.isEmpty()) {
+                if (withResponse.isEmpty()) {
                     return List.of(item);
                 }
-                JMenuItem asEvidence = new JMenuItem("Send to HuntKit as evidence (" + pairs.size() + ")...");
+                JMenuItem asEvidence = new JMenuItem("Send to HuntKit as evidence (" + withResponse.size() + ")...");
                 String host = selected.get(0).request().httpService().host();
-                asEvidence.addActionListener(e -> new Thread(
-                        () -> sendEvidence(api, evidence, pairs, host), "huntkit-evidence").start());
+                asEvidence.addActionListener(e -> new Thread(() -> {
+                    List<Capture> pairs = new ArrayList<>();
+                    for (HttpRequestResponse rr : withResponse) {
+                        pairs.add(capture(rr.request(), rr.response()));
+                    }
+                    sendEvidence(api, evidence, pairs, host);
+                }, "huntkit-evidence").start());
                 return List.of(item, asEvidence);
             }
         });

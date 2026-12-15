@@ -209,7 +209,9 @@ def add_evidence(
             result.refused.append(f"{ev_id}: {cap.host} is not the finding's host {finding.host}")
             continue
         folder = items_dir / ev_id
-        if folder.exists():
+        # item.json is written last, so a folder without it is a store that was
+        # cut off midway: write it again rather than calling it a duplicate.
+        if (folder / "item.json").is_file():
             result.duplicates += 1
             continue
         request = ActionRequest(

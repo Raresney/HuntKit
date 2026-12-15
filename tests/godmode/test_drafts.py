@@ -88,8 +88,17 @@ def test_draft_body_method_and_roundtrip(tmp_path):
     assert build_draft(base, None, title="").title == "untitled"
     assert build_draft(base, {"body": None}, title="x").body == ""
     assert build_draft(base, {}, title=None).title == "untitled"  # type: ignore[arg-type]
+    assert build_draft(base, {"method": "POST"}, title="t").unsafe
     with pytest.raises(DraftError, match="unknown status"):
         draft.with_status("sent")
+
+
+def test_query_changes_keep_repeated_parameters():
+    from huntkit.godmode.drafts.model import _query
+
+    assert _query({"x": "1"}, "a=1&a=2&b=3") == "a=1&a=2&b=3&x=1"
+    assert _query({"a": "9"}, "a=1&b=3&a=2") == "a=9&b=3"
+    assert _query({"a": None}, "a=1&b=3&a=2") == "b=3"
 
 
 def test_redacted_headers_are_listed(tmp_path):

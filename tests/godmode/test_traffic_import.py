@@ -136,3 +136,29 @@ def test_exchange_roundtrip():
 def test_origin_keeps_non_default_port():
     ex = parse_har(har_doc(har_entry("http://a.acme.com:8080/x")))[0]
     assert ex.origin == "http://a.acme.com:8080"
+
+
+def test_url_credentials_and_bad_ports():
+    raw = "GET /p HTTP/1.1\r\nHost: a.acme.com\r\n\r\n"
+    ex = importers.exchange_from_raw("x", "https://admin:s3cretPass@a.acme.com:8443/p", raw)
+    assert ex.url == "https://a.acme.com:8443/p" and ex.port == 8443
+    assert "s3cret" not in json.dumps(ex.to_dict()) and ex.redactions >= 1
+    with pytest.raises(TrafficImportError, match="bad port"):
+        importers.exchange_from_raw("x", "http://a.acme.com:99999/p", raw)
+
+    doc = burp_doc(
+        burp_item("http://a.acme.com:99999/x", "GET /x HTTP/1.1\r\n\r\n"),
+        burp_item("https://a.acme.com/ok", "GET /ok HTTP/1.1\r\n\r\n"),
+    )
+    assert [e.path for e in parse_burp(doc)] == ["/ok"]
+    har = har_doc(har_entry("http://a.acme.com:abc/"), har_entry("https://a.acme.com/fine"))
+    assert [e.path for e in parse_har(har)] == ["/fine"]
+
+
+def test_har_fields_of_the_wrong_type_are_ignored():
+    doc_obj = json.loads(har_doc(har_entry("https://a.acme.com/x", status=200)))
+    entry = doc_obj["log"]["entries"][0]
+    entry["request"]["postData"] = "a=1"
+    entry["response"] = ["not", "an", "object"]
+    (only,) = parse_har(json.dumps(doc_obj))
+    assert only.status is None and only.request_body == ""
