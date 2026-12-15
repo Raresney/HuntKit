@@ -18,6 +18,8 @@ import java.util.function.Consumer;
 final class Forwarder {
     static final int QUEUE = 5000;
     static final int BATCH = 100;
+    /** Bytes per POST, well under the bridge's 16 MB body limit. */
+    static final long BATCH_BYTES = 8L * 1024 * 1024;
 
     private final BridgeClient client;
     private final Consumer<String> log;
@@ -58,8 +60,7 @@ final class Forwarder {
             if (!client.configured()) {
                 return;
             }
-            List<Capture> batch = new ArrayList<>(BATCH);
-            queue.drainTo(batch, BATCH);
+            List<Capture> batch = nextBatch();
             try {
                 String summary = client.send(batch);
                 sent.addAndGet(batch.size());
@@ -78,6 +79,25 @@ final class Forwarder {
                 return;
             }
         }
+    }
+
+    /** Up to BATCH captures and BATCH_BYTES, always at least one. */
+    private List<Capture> nextBatch() {
+        List<Capture> batch = new ArrayList<>(BATCH);
+        long bytes = 0;
+        while (batch.size() < BATCH) {
+            Capture next = queue.peek();
+            if (next == null) {
+                break;
+            }
+            long size = next.encodedSize();
+            if (!batch.isEmpty() && bytes + size > BATCH_BYTES) {
+                break;
+            }
+            batch.add(queue.poll());
+            bytes += size;
+        }
+        return batch;
     }
 
     String lastError() {

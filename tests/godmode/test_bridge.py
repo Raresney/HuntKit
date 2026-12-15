@@ -290,3 +290,29 @@ def test_handler_logs_through_logging(bridge, caplog):
     caplog.set_level("DEBUG", logger=srv_mod.log.name)
     call(bridge, "GET", "/v1/session")
     assert any("bridge" in r.getMessage() for r in caplog.records)
+
+
+def test_an_item_with_a_bad_port_is_rejected_alone(bridge):
+    bad = {"url": "https://a.acme.com:99999/", "request": b64("GET / HTTP/1.1\r\n\r\n")}
+    status, body = call(bridge, "POST", "/v1/exchanges", {"items": [bad, LOGIN]})
+    assert status == 200 and body["added"] == 1 and body["rejected"] == 1
+    assert "bad port" in body["errors"][0]
+
+
+def test_a_stalled_body_is_cut_off(bridge, monkeypatch):
+    import socket
+
+    from huntkit.godmode.bridge import server as bridge_mod
+
+    monkeypatch.setattr(bridge_mod, "BODY_TIMEOUT", 0.2)
+    with socket.create_connection(("127.0.0.1", bridge.port), timeout=5) as sock:
+        sock.sendall(
+            (
+                "POST /v1/exchanges HTTP/1.1\r\n"
+                f"Host: 127.0.0.1:{bridge.port}\r\n"
+                f"Authorization: Bearer {TOKEN}\r\n"
+                "Content-Type: application/json\r\n"
+                "Content-Length: 100\r\n\r\n{"
+            ).encode()
+        )
+        assert sock.recv(4096) == b""  # closed without an answer

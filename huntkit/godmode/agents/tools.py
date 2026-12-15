@@ -59,7 +59,7 @@ def endpoint_summary(ep: Endpoint) -> dict[str, Any]:
 
 def _list_endpoints(ws: Workspace, args: dict[str, Any]) -> Any:
     hint = args.get("hint")
-    limit = min(int(args.get("limit", MAX_LIST)), MAX_LIST)
+    limit = max(1, min(int(args.get("limit", MAX_LIST)), MAX_LIST))
     out = [endpoint_summary(ep) for ep in load_endpoints(ws)]
     if hint:
         out = [e for e in out if hint in e["hints"]]
@@ -79,7 +79,7 @@ def _get_endpoint(ws: Workspace, args: dict[str, Any]) -> Any:
 
 def _get_exchanges(ws: Workspace, args: dict[str, Any]) -> Any:
     ep = _find(ws, args["key"])
-    limit = min(int(args.get("limit", 3)), 5)
+    limit = max(1, min(int(args.get("limit", 3)), 5))
     picked = []
     for ex in load_exchanges(ws):
         if (
@@ -106,7 +106,7 @@ def _get_exchanges(ws: Workspace, args: dict[str, Any]) -> Any:
 
 def _list_signals(ws: Workspace, args: dict[str, Any]) -> Any:
     report = analyze(ws)
-    limit = min(int(args.get("limit", MAX_LIST)), MAX_LIST)
+    limit = max(1, min(int(args.get("limit", MAX_LIST)), MAX_LIST))
     ordered = sorted(report.signals, key=lambda s: (-int(s.severity), s.host, s.id))
     return [
         {

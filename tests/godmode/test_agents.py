@@ -172,6 +172,7 @@ def test_tools_read_workspace_data(tmp_path):
     assert [e["key"] for e in idor] == [_orders_key(ws)]
     detail = json.loads(box.call("a", "get_endpoint", {"key": _orders_key(ws)}))
     assert detail["template"].startswith("/api/users/")
+    assert len(json.loads(box.call("a", "list_endpoints", {"limit": -1}))) == 1
     samples = json.loads(box.call("a", "get_exchanges", {"key": _orders_key(ws), "limit": 1}))
     assert len(samples) == 1 and GH_TOKEN not in json.dumps(samples)
     assert json.loads(box.call("a", "list_signals", {})) == []
