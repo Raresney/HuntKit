@@ -22,26 +22,26 @@ It runs on your machine. With a local model, no traffic leaves it.
 
 ### What you get
 
-- **HTTP intelligence.** Import Burp or HAR traffic, or stream it from the
+- HTTP intelligence. Import Burp or HAR traffic, or stream it from the
   Burp extension. HuntKit groups requests into templated endpoints, lists
   the parameters worth testing and the bug class each one suggests.
   Session cookies and tokens are redacted on the way in.
-- **Burp extension.** Send requests to HuntKit with a right-click, or
+- Burp extension. Send requests to HuntKit with a right-click, or
   forward in-scope proxy traffic as you browse. Approved drafts open in
   their own Repeater tabs. Works in Community and Professional.
-- **AI agents.** An analyst, a hypothesis writer and a drafter work over
+- AI agents. An analyst, a hypothesis writer and a drafter work over
   the stored traffic and propose Repeater drafts with a rationale and what
   to expect. They use Ollama locally, or Anthropic or OpenAI if you choose,
   with a prompt before every cloud send.
-- **Evidence and confidence.** Store the baseline and test responses for a
+- Evidence and confidence. Store the baseline and test responses for a
   finding, hashed. A finding only reaches Confirmed when the response you
   stored shows the indicator you named.
-- **Test plans.** A planner agent turns a finding into manual steps from
+- Test plans. A planner agent turns a finding into manual steps from
   the public playbooks, each with what confirms it and what refutes it.
-- **Attack graph.** Hosts, endpoints, parameters, leads and findings in one
+- Attack graph. Hosts, endpoints, parameters, leads and findings in one
   graph, with the most advanced attack paths first and the next step for
   each. Export to Graphviz or Mermaid.
-- **Local dashboard.** All of the above in your browser, on 127.0.0.1.
+- Local dashboard. All of the above in your browser, on 127.0.0.1.
   Approve drafts, record verdicts and tick off plan steps there.
 
 ### What it will not do

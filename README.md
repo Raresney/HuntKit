@@ -2,8 +2,8 @@
 
 [![CI](https://github.com/Raresney/HuntKit/actions/workflows/ci.yml/badge.svg)](https://github.com/Raresney/HuntKit/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
-![License](https://img.shields.io/badge/license-MIT-blue)
-![Coverage](https://img.shields.io/badge/coverage-92%25-brightgreen)
+![License](https://img.shields.io/badge/license-MIT%20%2B%20proprietary-blue)
+![Coverage](https://img.shields.io/badge/coverage-97%25-brightgreen)
 [![PyPI](https://img.shields.io/pypi/v/huntkit)](https://pypi.org/project/huntkit/)
 [![Downloads](https://img.shields.io/pypi/dm/huntkit)](https://pypi.org/project/huntkit/)
 [![GHCR](https://img.shields.io/badge/ghcr.io-huntkit-2496ED?logo=docker&logoColor=white)](https://github.com/Raresney/HuntKit/pkgs/container/huntkit)
@@ -11,10 +11,13 @@
 
 Local-first bug-bounty recon, methodology and workflow framework for _authorised_ testing.
 
-This is the private God Mode build. It carries the public Standard core plus the
-edition code in `huntkit/godmode/`; run `huntkit godmode status` to see which
-God Mode features are in this build, and read
-[docs/godmode/ROADMAP.md](docs/godmode/ROADMAP.md) for the milestones.
+This is the private God Mode build: the public Standard core plus the edition
+code in `huntkit/godmode/`. `huntkit godmode status` lists the God Mode
+features in the build. Buyers install from the bundle described in
+[docs/godmode/INSTALL.md](docs/godmode/INSTALL.md); the milestones are in
+[docs/godmode/ROADMAP.md](docs/godmode/ROADMAP.md), and
+[docs/godmode/BURP_TEST.md](docs/godmode/BURP_TEST.md) is the manual check
+before a release.
 
 HuntKit drives the bug-bounty toolchain you already use (subfinder, httpx, naabu,
 gau, nuclei, ffuf, dalfox, and the rest) and keeps each engagement in its own
@@ -23,7 +26,7 @@ playbooks for the likely bug classes, and writes a report you can share.
 Everything runs offline on your machine. Data leaves only through a cloud-AI
 call you approve first.
 
-> ⚠️ Authorised testing only. Use HuntKit against assets you own or that are
+> Authorised testing only. Use HuntKit against assets you own or that are
 > explicitly in scope for a bug-bounty program or signed engagement. It keeps a
 > per-program scope list and refuses recon on hosts you haven't declared in
 > scope. You are responsible for staying within the rules.
@@ -280,9 +283,9 @@ built on a small `core` (config, workspace, state, runner) and `utils`.
   one call to a non-target host, and the CLI announces it before it runs.
 - Engagement data is gitignored. Never commit a workspace.
 
-## Extending: add a row, not a branch
+## Extending HuntKit
 
-Most extensions are a new row in a declarative catalog:
+Most extensions are a new row in a declarative catalog, with no new code path:
 
 | To add…                    | Drop a row in…                                                |
 | -------------------------- | ------------------------------------------------------------- |
@@ -315,7 +318,7 @@ pip install -e ".[dev]"
 ruff check huntkit tests     # lint
 ruff format huntkit tests    # format (CI checks with --check)
 mypy huntkit                 # type-check
-pytest --cov=huntkit         # tests (92% coverage, gate at 90%)
+pytest --cov=huntkit         # tests (97% coverage, gate at 90%)
 ```
 
 CI runs lint, format-check, type-check and tests on Python 3.10 to 3.13.
@@ -325,8 +328,8 @@ pull request.
 
 ## Contributing and security
 
-- [CONTRIBUTING.md](CONTRIBUTING.md): dev setup, the checks CI runs, and the
-  "add a row, not a branch" convention.
+- [CONTRIBUTING.md](CONTRIBUTING.md): dev setup, the checks CI runs, and how
+  to extend a catalog.
 - [SECURITY.md](SECURITY.md): report vulnerabilities privately, not in a public
   issue.
 - [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md): community standards.
@@ -343,4 +346,6 @@ See [CHANGELOG.md](CHANGELOG.md). Current release: v0.4.0.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+The Standard core is MIT, see [LICENSE](LICENSE). The God Mode code in
+`huntkit/godmode/`, `tests/godmode/` and `docs/godmode/` is proprietary, see
+[huntkit/godmode/LICENSE](huntkit/godmode/LICENSE).

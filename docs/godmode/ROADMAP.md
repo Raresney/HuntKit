@@ -337,10 +337,11 @@ Still open:
 
 1. Tool cache isolation: keep one shared content-addressed cache, or move it
    inside each workspace.
-2. God Mode delivery: a private index service, an authenticated download from
-   the license server, or pip from this private repo with a token. This includes
-   whether the build keeps the distribution name `huntkit` (replacing Standard on
-   install) or gets its own name.
+2. God Mode delivery: how the bundle from `build_release.py` reaches a buyer
+   (a download link from the payment provider, a private index, or the license
+   server). The wheel keeps the distribution name `huntkit` and replaces
+   Standard on install; INSTALL.md tells buyers to use a separate virtual
+   environment.
 
 ## 7. Next steps
 
