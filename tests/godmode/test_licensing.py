@@ -304,6 +304,22 @@ def test_issue_script_keygen_and_issue(tmp_path, monkeypatch, capsys, real_licen
     lic = decode(capsys.readouterr().out.strip(), {"k9": public})
     assert lic.expires is None and lic.license_id == "hk-fixed"
 
+    ledger = mod.read_ledger(tmp_path / "issued.jsonl")
+    assert [e["licensee"] for e in ledger] == ["Acme", "Acme"]
+    assert ledger[1]["license_id"] == "hk-fixed" and ledger[1]["expires"] is None
+    assert ledger[0]["features"] == ["http_intel", "ai_agents"]
+    assert all(len(e["token_sha256"]) == 64 and "token" not in e for e in ledger)
+    assert out.read_text().strip() not in (tmp_path / "issued.jsonl").read_text()
+
+    other = tmp_path / "elsewhere" / "ledger.jsonl"
+    assert mod.main([*args, "--ledger", str(other), "--out", str(tmp_path / "b.license")]) == 0
+    assert len(mod.read_ledger(other)) == 1
+    capsys.readouterr()
+    assert mod.main(["list", "--ledger", str(tmp_path / "issued.jsonl")]) == 0
+    listed = capsys.readouterr().out.splitlines()
+    assert len(listed) == 2 and "hk-fixed" in listed[1] and "never" in listed[1]
+    assert mod.read_ledger(tmp_path / "missing.jsonl") == []
+
     not_ed = tmp_path / "rsa.pem"
     from cryptography.hazmat.primitives import serialization
     from cryptography.hazmat.primitives.asymmetric import ec
