@@ -1,15 +1,12 @@
-# HuntKit — Demo walkthrough
+# HuntKit demo walkthrough
 
-A full end-to-end run against [`testphp.vulnweb.com`](http://testphp.vulnweb.com/)
-— Acunetix's **public, intentionally vulnerable** test site, provided
-specifically for exercising security tooling.
+A full run against [`testphp.vulnweb.com`](http://testphp.vulnweb.com/),
+Acunetix's public test site, which is built to be vulnerable so security tools
+can be tried on it.
 
-> The recon output below was seeded to keep the demo reproducible offline.
-> On Kali with the toolchain installed, `huntkit recon testphp.vulnweb.com`
-> produces the same files itself — every command and its output is otherwise
-> identical.
-
----
+> The recon output below was seeded so the demo runs the same way offline. On
+> Kali with the toolchain installed, `huntkit recon testphp.vulnweb.com` writes
+> the same files itself; every other command and its output is unchanged.
 
 ## 1. Create a workspace and set scope
 
@@ -20,9 +17,9 @@ $ huntkit init vulnweb -d testphp.vulnweb.com -d "*.vulnweb.com"
 › next:  huntkit recon testphp.vulnweb.com -p vulnweb
 ```
 
-## 2. Scope guard — out-of-scope targets are refused
+## 2. The scope guard refuses out-of-scope targets
 
-HuntKit will not run recon against a host you haven't declared in scope:
+HuntKit will not run recon against a host you have not declared in scope:
 
 ```console
 $ huntkit recon google.com -p vulnweb
@@ -62,11 +59,10 @@ $ huntkit status -p vulnweb
 └─────────────────┴───────┘
 ```
 
-## 5. Ideas — the context-aware engine
+## 5. Ideas: where to look next
 
-This is the differentiator. `ideas` reads the recon output and cross-references
-detected technology, URL patterns, open ports, and nuclei findings to tell you
-**where to dig**:
+`ideas` reads the recon output and combines the detected technology, URL
+patterns, open ports and nuclei findings into a list of places to test:
 
 ```console
 $ huntkit ideas -p vulnweb
@@ -97,9 +93,10 @@ $ huntkit ideas -p vulnweb
   • Cross-Site Scripting                            ->  huntkit ideas xss
 ```
 
-Those aren't hardcoded — they come from the actual data. `testphp.vulnweb.com`
-exposes `listproducts.php?cat=1`, `artists.php?artist=2`, `userinfo.php?uid=1`
-(textbook SQLi/IDOR surface) and HuntKit surfaces exactly that.
+The suggestions come from the data, not a fixed list. `testphp.vulnweb.com`
+exposes `listproducts.php?cat=1`, `artists.php?artist=2` and
+`userinfo.php?uid=1`, which are typical SQLi and IDOR targets, and those are the
+URLs HuntKit points at.
 
 ## 6. Pull a full checklist for one bug class
 
@@ -138,8 +135,8 @@ $ huntkit report -p vulnweb
 › latest copy      -> ~/.huntkit/vulnweb/reports/latest.md
 ```
 
-Produces a clean markdown report — scope, summary counts, nuclei findings,
-live hosts, parameterised URLs, and a full activity log:
+The Markdown report holds the scope, summary counts, nuclei findings, live
+hosts, URLs with parameters, and the activity log:
 
 ```markdown
 # Recon report — vulnweb
@@ -164,8 +161,6 @@ live hosts, parameterised URLs, and a full activity log:
 ...
 ```
 
----
-
 ## The loop
 
 ```
@@ -173,8 +168,8 @@ init (scope) → recon → ideas (read it) → scan → ideas <class> (checklist
              → test manually in Burp → report
 ```
 
-One workspace → `-p` is inferred, so day-to-day it's just `huntkit recon <domain>`,
-`huntkit ideas`, `huntkit report`.
+With one workspace, `-p` is inferred, so day to day you run
+`huntkit recon <domain>`, `huntkit ideas` and `huntkit report`.
 
-> ⚠️ Authorised testing only — run HuntKit against assets you own or that are
-> explicitly in scope for a bug bounty program / signed engagement.
+> Authorised testing only. Run HuntKit against assets you own or that are
+> explicitly in scope for a bug bounty program or signed engagement.
