@@ -72,6 +72,11 @@ class TestPathSignals:
         assert ("y.com", "spring-actuator") in by
         assert ("z.com", "admin-panel") in by
 
+    def test_apidoc_data_file(self):
+        [s] = signals_from_paths(["http://x.com/docs/api_data.js"])
+        assert s.id == "apidoc" and s.severity is Severity.LOW
+        assert signals_from_paths(["http://x.com/docs/css/style.css"]) == []
+
     def test_env_is_critical(self):
         [s] = [s for s in signals_from_paths(["https://x.com/.env"]) if s.id == "env-exposed"]
         assert s.severity is Severity.CRITICAL

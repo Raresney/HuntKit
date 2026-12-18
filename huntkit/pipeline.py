@@ -31,6 +31,7 @@ from .core.workspace import Workspace
 from .plugins import Capability, PluginContext, PluginResult, ToolPlugin, get_registry
 from .plugins.registry import PluginRegistry
 from .utils import validators as v
+from .utils.urls import strip_cache_buster
 
 # Ordered recon stages and the plugins that feed each. Every *available*
 # plugin in a stage runs and its output is merged, so more installed tools
@@ -228,6 +229,9 @@ class Pipeline:
                 continue
             outcome.ran.append(name)
             merged.extend(self._scope_filter(stage, result.items))
+
+        if stage == "urls":
+            merged = [strip_cache_buster(u) for u in merged]
 
         outcome.new = self.ws.append_unique(STAGE_FILES[stage], merged)
 

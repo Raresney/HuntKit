@@ -359,7 +359,10 @@ def _render_scan_event(event: dict) -> None:
         tools = ", ".join(event["tools"]) or "none installed"
         term.step(f"scanning {event['targets']} target(s) with: {tools}")
     elif kind == "plugin_done":
-        term.bullet(f"{event['plugin']}: {event['found']} finding(s)", "ok")
+        if event.get("timed_out"):
+            term.bullet(f"{event['plugin']}: {event['found']} finding(s), timed out", "warn")
+        else:
+            term.bullet(f"{event['plugin']}: {event['found']} finding(s)", "ok")
     elif kind == "plugin_skip":
         term.bullet(f"{event['plugin']}: skipped ({event['reason']})", "muted")
 
@@ -437,15 +440,25 @@ def _print_scan_summary(summary: ScanSummary, ws: Workspace) -> None:
     rows = []
     for o in summary.outcomes:
         status = f"{o.count} finding(s)" if o.ran else f"[muted]skipped: {o.reason}[/muted]"
+        if o.timed_out:
+            status += ", timed out"
         rows.append((o.tool, status))
     term.print_table("Scan summary", ["scanner", "result"], rows)
-    term.ok(
+    result = (
         f"{summary.total_findings} finding(s) across {summary.targets} target(s). "
         f"Details under {ws.path('scans')}"
     )
+    if summary.timed_out:
+        tools = ", ".join(summary.timed_out)
+        term.warn(f"scan incomplete, {tools} timed out: {result}")
+        term.info(
+            f"raise tools.{summary.timed_out[0]}.timeout (seconds) in huntkit.yaml and rerun."
+        )
+    else:
+        term.ok(result)
     if summary.total_findings:
         term.info(f"fold findings into host scoring:  huntkit analyze -p {summary.program}")
-    elif summary.ran:
+    elif summary.ran and not summary.timed_out:
         # 0 findings over real targets is often a config/resolver effect, not
         # a clean target — point at the two knobs that most often cause it.
         term.info(

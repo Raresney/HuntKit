@@ -219,6 +219,13 @@ PATH_RULES: tuple[tuple[str, Rule], ...] = (
         Rule("openapi", "OpenAPI spec exposed — endpoint map", Severity.LOW, ("bac", "idor")),
     ),
     (
+        # the data file apidoc generates, whatever folder the docs live in
+        "/api_data.js",
+        Rule(
+            "apidoc", "apidoc reference exposed: full endpoint map", Severity.LOW, ("bac", "idor")
+        ),
+    ),
+    (
         "/server-status",
         Rule("apache-status", "Apache server-status — request/IP leak", Severity.MEDIUM),
     ),
