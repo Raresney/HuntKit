@@ -10,8 +10,8 @@ not patched; upgrade to the current release.
 
 | Version | Supported |
 | ------- | --------- |
-| 0.4.x   | yes       |
-| < 0.4   | no        |
+| 0.5.x   | yes       |
+| < 0.5   | no        |
 
 ## Reporting a vulnerability
 

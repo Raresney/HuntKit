@@ -6,6 +6,8 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-18
+
 ### Added
 
 - Policy layer (`huntkit/policy/`). Scope matching moved out of the workspace
@@ -82,6 +84,8 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A scanner that hits its timeout no longer looks like a clean result. `scan`
   says the scan is incomplete and which tool timed out, and `findings.json`
   lists it under `timed_out`.
+- The GitHub Action examples pin `Raresney/HuntKit@v0.5.0`. They pointed at a
+  `v1` tag that was never published, so a copied workflow could not start.
 
 ### Security
 
