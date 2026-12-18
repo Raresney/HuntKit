@@ -5,9 +5,10 @@ Acunetix's public test sites, which are built to be vulnerable so security tools
 can be tried on them.
 
 The output below was captured on 2026-12-18. It ran inside the Docker image,
-which has the external tools, with HuntKit's unreleased code from after 0.4.0. Workspaces live in `/data` there; on a normal install they are in
-`~/.huntkit`. Your results will differ as the site, the URL archives and the
-nuclei templates change.
+which has the external tools, with the HuntKit code released as 0.5.0.
+Workspaces live in `/data` there; on a normal install they are in `~/.huntkit`.
+Your results will differ as the site, the URL archives and the nuclei templates
+change.
 
 ## 1. Create a workspace and set scope
 
