@@ -73,6 +73,9 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The `urls` stage stores a static asset once when its URLs differ only by a
   version parameter (`app.js?v=1`, `app.js?v=2`). Scanners no longer get the
   same file several times. Pages, `.json` and any other parameter are kept.
+- nuclei may run for 30 minutes by default instead of 5. A higher
+  `general.timeout` still applies to it, and `tools.nuclei.timeout` sets the
+  limit exactly. Other tools keep the 5-minute default.
 
 ### Fixed
 

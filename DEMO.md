@@ -140,14 +140,8 @@ body.
 
 ## 6. Scan
 
-nuclei needed almost 12 minutes here, more than the default limit of 5 minutes per
-tool. This run used a `huntkit.yaml` that raises it:
-
-```yaml
-tools:
-  nuclei:
-    timeout: 2400
-```
+nuclei took almost 12 minutes here. It may run for 30 minutes by default; other
+tools get 5. Set `tools.nuclei.timeout` in `huntkit.yaml` to change that.
 
 ```console
 $ huntkit scan -p vulnweb -T nuclei
