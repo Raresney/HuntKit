@@ -159,7 +159,7 @@ def stage(dest: Path, files: dict[str, Path]) -> Path:
         target = dest / name
         shutil.copyfile(source, target)
         lines.append(f"{sha256(target)}  {name}")
-    (dest / "SHA256SUMS").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (dest / "SHA256SUMS").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     return dest
 
 
