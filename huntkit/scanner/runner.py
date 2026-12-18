@@ -64,6 +64,7 @@ class ScanOutcome:
     ran: bool = False
     skipped: bool = False
     reason: str = ""
+    timed_out: bool = False  # killed mid-run: findings are partial
 
     @property
     def count(self) -> int:
@@ -83,6 +84,10 @@ class ScanSummary:
     @property
     def ran(self) -> list[str]:
         return [o.tool for o in self.outcomes if o.ran]
+
+    @property
+    def timed_out(self) -> list[str]:
+        return [o.tool for o in self.outcomes if o.timed_out]
 
 
 def scan_plugins(registry: PluginRegistry) -> list[ToolPlugin]:
@@ -204,8 +209,16 @@ class Scanner:
         self.ws.path("scans", f"{name}.txt").write_text(
             "\n".join(findings) + ("\n" if findings else ""), encoding="utf-8"
         )
-        self._emit({"event": "plugin_done", "plugin": name, "found": len(findings)})
-        return ScanOutcome(tool=name, findings=findings, ran=True)
+        timed_out = result.raw is not None and result.raw.timed_out
+        self._emit(
+            {
+                "event": "plugin_done",
+                "plugin": name,
+                "found": len(findings),
+                "timed_out": timed_out,
+            }
+        )
+        return ScanOutcome(tool=name, findings=findings, ran=True, timed_out=timed_out)
 
     def _write_combined(self, summary: ScanSummary) -> None:
         payload = {
@@ -213,6 +226,7 @@ class Scanner:
             "generated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "targets": summary.targets,
             "tools": {o.tool: o.findings for o in summary.outcomes if o.ran},
+            "timed_out": summary.timed_out,
         }
         self.ws.path(FINDINGS_JSON).write_text(json.dumps(payload, indent=2), encoding="utf-8")
 

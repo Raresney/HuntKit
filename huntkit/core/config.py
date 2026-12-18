@@ -22,6 +22,9 @@ import yaml
 
 CONFIG_FILENAME = "huntkit.yaml"
 
+# Tools that routinely need longer than general.timeout, in seconds.
+_LONG_TIMEOUTS = {"nuclei": 1800}
+
 
 # --------------------------------------------------------------------------
 # Typed sections
@@ -115,6 +118,10 @@ class Config:
     def tool(self, name: str) -> ToolConfig:
         """Return the (possibly default) config for a named tool."""
         return self.tools.get(name, ToolConfig())
+
+    def timeout_for(self, name: str) -> int:
+        """Seconds a tool may run: its own setting, else the larger default."""
+        return self.tool(name).timeout or max(self.general.timeout, _LONG_TIMEOUTS.get(name, 0))
 
     @property
     def workspace_root(self) -> Path:
@@ -228,7 +235,7 @@ general:
   workspace_path: ~/.huntkit
   threads: 20
   rate: 150
-  timeout: 300
+  timeout: 300                      # seconds per tool; nuclei gets at least 1800
   retry: 1
   default_report_format: markdown   # markdown | html | json
   color: true
@@ -263,6 +270,8 @@ tools:
     enabled: true
     # path: /opt/amass/amass
     # extra_args: ["-active"]
+  nuclei:
+    timeout: 1800                   # seconds
 
 # Secrets pulled by data-source tools. Prefer env vars: HUNTKIT_APIKEY_<NAME>.
 api_keys: {}
