@@ -231,3 +231,31 @@ def test_scan_accepts_nuclei_passthrough(home):
     runner.invoke(app, ["init", "acme", "-s", "*.example.com"])
     result = runner.invoke(app, ["scan", "-p", "acme", "-N", "-system-resolvers"])
     assert result.exit_code == 0
+
+
+def test_scan_timeout_is_not_reported_as_clean(tmp_path, capsys):
+    from huntkit.app.main import _print_scan_summary, _render_scan_event
+    from huntkit.utils.process import ProcResult
+
+    class SlowNuclei(StubNuclei):
+        def execute(self, ctx: PluginContext) -> PluginResult:
+            raw = ProcResult(124, "", "timeout after 300s", ["nuclei"], timed_out=True)
+            return PluginResult(self.name, self.produces, raw=raw)
+
+    ws = _ws(tmp_path, live=["https://api.example.com"])
+    cfg = Config()
+    summary = run_scan(
+        ws,
+        cfg,
+        runner=CommandRunner(cfg),
+        registry=_registry(SlowNuclei()),
+        on_event=_render_scan_event,
+    )
+    assert summary.timed_out == ["nuclei"]
+    assert json.loads(ws.path("scans/findings.json").read_text())["timed_out"] == ["nuclei"]
+
+    _print_scan_summary(summary, ws)
+    out = " ".join(capsys.readouterr().out.split())
+    assert "nuclei: 0 finding(s), timed out" in out
+    assert "scan incomplete" in out
+    assert "tools.nuclei.timeout" in out

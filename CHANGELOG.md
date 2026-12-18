@@ -56,6 +56,8 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Action's `verify: false`). Scoring drops dead signals, the reports show the
   state, and the SARIF omits dead findings so code scanning sees confirmed
   exposures and leads, not phantom 404s.
+- Signal for an exposed apidoc reference (`api_data.js`), next to the existing
+  Swagger, OpenAPI and `/api-docs` ones.
 - Community health docs: `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`,
   and GitHub issue / pull-request templates.
 - Self-security CI: a `security` job runs `bandit` (static analysis) and
@@ -65,6 +67,18 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Security-tab run against `scanme.nmap.org`, with the real SARIF artifact
   (`examples/scanme.nmap.org.sarif`) and a one-click `demo-scan` workflow that
   reproduces it.
+
+### Changed
+
+- The `urls` stage stores a static asset once when its URLs differ only by a
+  version parameter (`app.js?v=1`, `app.js?v=2`). Scanners no longer get the
+  same file several times. Pages, `.json` and any other parameter are kept.
+
+### Fixed
+
+- A scanner that hits its timeout no longer looks like a clean result. `scan`
+  says the scan is incomplete and which tool timed out, and `findings.json`
+  lists it under `timed_out`.
 
 ### Security
 

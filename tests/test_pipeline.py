@@ -300,3 +300,18 @@ def test_scope_filter_audits_dropped_hosts_only(tmp_path):
     assert [(e["action"], e["target"], e["allowed"]) for e in entries] == [
         ("recon.store", "evil.org", False)
     ]
+
+
+def test_urls_stage_collapses_cache_busted_assets(tmp_path):
+    ws = _ws(tmp_path)
+    pipe = Pipeline(ws, Config())
+    items = [
+        "http://api.example.com/app.js?v=1",
+        "http://api.example.com/app.js?v=2",
+        "http://api.example.com/item?v=1",
+        "http://api.example.com/item?v=2",
+    ]
+    result = PluginResult("gau", Capability.URL, items=items, ok=True)
+    outcome = pipe._finalize_stage("urls", [("gau", result)])
+    assert outcome.total == 3
+    assert "http://api.example.com/app.js" in ws.read_lines("urls/urls.txt")
