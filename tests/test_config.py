@@ -54,3 +54,15 @@ def test_to_dict_excludes_sources():
     d = c.to_dict()
     assert "_sources" not in d
     assert d["general"]["threads"] == c.general.threads
+
+
+def test_nuclei_gets_a_longer_default_timeout():
+    assert Config().timeout_for("nuclei") == 1800
+    assert Config().timeout_for("httpx") == 300
+    # other nuclei overrides keep the long default
+    assert Config.from_dict({"tools": {"nuclei": {"path": "/x"}}}).timeout_for("nuclei") == 1800
+
+
+def test_timeout_settings_override_the_nuclei_default():
+    assert Config.from_dict({"tools": {"nuclei": {"timeout": 60}}}).timeout_for("nuclei") == 60
+    assert Config.from_dict({"general": {"timeout": 3600}}).timeout_for("nuclei") == 3600

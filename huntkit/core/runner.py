@@ -64,7 +64,7 @@ class CommandRunner:
 
         tool_cfg = self.config.tool(tool)
         argv = [binary, *[str(a) for a in args], *tool_cfg.extra_args]
-        eff_timeout = timeout or tool_cfg.timeout or self.config.general.timeout
+        eff_timeout = timeout or self.config.timeout_for(tool)
         eff_retry = self.config.general.retry if retry is None else retry
 
         if cache_key and self.cache is not None:
