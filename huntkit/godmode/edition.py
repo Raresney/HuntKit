@@ -15,7 +15,7 @@ from .. import __version__ as CORE_VERSION
 
 EDITION = "godmode"
 EDITION_TITLE = "God Mode"
-GODMODE_VERSION = "0.1.0-dev"
+GODMODE_VERSION = "0.5.0"
 
 # Oldest core release this layer was written against.
 MIN_CORE: tuple[int, int, int] = (0, 4, 0)
