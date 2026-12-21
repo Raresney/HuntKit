@@ -5,8 +5,8 @@ Three layers, each counted so the operator can see how much was masked:
 1. Credential headers keep their name (and an auth scheme or cookie names)
    but lose their values.
 2. Parameters whose name looks like a credential lose their value.
-3. Any remaining text is run through the core secret catalog, and each match
-   is replaced in place.
+3. Any remaining text is run through the core secret catalog and an email
+   pattern, and each match is replaced in place.
 """
 
 from __future__ import annotations
@@ -45,6 +45,11 @@ _SENSITIVE_NAME = re.compile(
     re.IGNORECASE,
 )
 
+# Email addresses are personal data. They ride in headers like X-User-Email,
+# in login bodies and in responses, so they are masked wherever text is scrubbed
+# to keep them off the wire to any model.
+_EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+
 
 @dataclass
 class Counter:
@@ -75,13 +80,27 @@ def _replacer(pat: SecretPattern, counter: Counter | None) -> Callable[[re.Match
     return _sub
 
 
-def scrub_text(text: str, counter: Counter | None = None) -> str:
-    """Replace every secret-catalog match in ``text`` with the mask."""
+def _mask_emails(text: str, counter: Counter | None) -> str:
+    def _sub(_m: re.Match[str]) -> str:
+        if counter is not None:
+            counter.add()
+        return MASK
+
+    return _EMAIL.sub(_sub, text)
+
+
+def scrub_text(text: str, counter: Counter | None = None, *, mask_email: bool = True) -> str:
+    """Replace every secret-catalog match, and any email address, with the mask.
+
+    ``mask_email`` is off for a kept response body: an address leaked there is
+    the evidence an IDOR or access-control finding turns on, and the operator
+    points the confirming indicator at it.
+    """
     if not text:
         return text
     for pat in SECRET_PATTERNS:
         text = pat.regex.sub(_replacer(pat, counter), text)
-    return text
+    return _mask_emails(text, counter) if mask_email else text
 
 
 def redact_cookie_value(header: str, counter: Counter | None = None) -> str:
@@ -171,10 +190,12 @@ def scrub_body(text: str, counter: Counter | None = None) -> str:
 
     On top of the secret catalog it masks JSON string members and HTML form
     inputs whose name looks like a credential, such as ``"access_token"`` or a
-    hidden ``csrf_token`` field. Bodies are otherwise kept as they came.
+    hidden ``csrf_token`` field. Email addresses are kept here, unlike on a
+    traffic import: a leaked address is the proof an access-control finding
+    rests on. Bodies are otherwise kept as they came.
     """
     if not text:
         return text
     text = _JSON_MEMBER.sub(_json_member(counter), text)
     text = _INPUT_TAG.sub(_input_tag(counter), text)
-    return scrub_text(text, counter)
+    return scrub_text(text, counter, mask_email=False)

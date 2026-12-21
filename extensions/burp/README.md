@@ -54,7 +54,9 @@ Load the jar in Burp under Extensions → Installed → Add, with type Java.
      Send to HuntKit.
    - Tick "Forward in-scope proxy traffic as it happens". This forwards only
      requests inside Burp's own target scope, and HuntKit then applies the
-     workspace scope on top.
+     workspace scope on top. Add the target in Target > Scope first: with an
+     empty scope nothing matches, and the counter line shows the skipped
+     requests as "out of scope".
 
 5. Read the results with `huntkit godmode traffic endpoints -p acme` and
    `huntkit godmode traffic params -p acme`.

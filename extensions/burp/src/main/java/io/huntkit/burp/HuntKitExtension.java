@@ -102,8 +102,12 @@ public final class HuntKitExtension implements BurpExtension {
             @Override
             public ProxyResponseToBeSentAction handleResponseToBeSent(InterceptedResponse response) {
                 HttpRequest request = response.initiatingRequest();
-                if (tab.live.isSelected() && request.isInScope()) {
-                    forwarder.offer(capture(request, response));
+                if (tab.live.isSelected()) {
+                    if (request.isInScope()) {
+                        forwarder.offer(capture(request, response));
+                    } else {
+                        forwarder.outOfScope.incrementAndGet();
+                    }
                 }
                 return ProxyResponseToBeSentAction.continueWith(response);
             }

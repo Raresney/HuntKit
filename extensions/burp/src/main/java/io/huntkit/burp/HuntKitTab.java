@@ -73,11 +73,21 @@ final class HuntKitTab extends JPanel {
         });
         test.addActionListener(e -> connect(client, savePrefs));
 
-        new Timer(1000, e -> counters.setText(String.format(
-                "%d sent, %d added, %d pending, %d dropped, %d failed %s",
-                forwarder.sent.get(), forwarder.added.get(), forwarder.pending(),
-                forwarder.dropped.get(), forwarder.failed.get(),
-                forwarder.lastError().isEmpty() ? "" : "(" + forwarder.lastError() + ")"))).start();
+        new Timer(1000, e -> {
+            long oos = forwarder.outOfScope.get();
+            String hint;
+            if (!forwarder.lastError().isEmpty()) {
+                hint = " (" + forwarder.lastError() + ")";
+            } else if (oos > 0 && forwarder.sent.get() == 0 && live.isSelected()) {
+                hint = " (all out of Burp's scope: add the target in Target > Scope)";
+            } else {
+                hint = "";
+            }
+            counters.setText(String.format(
+                    "%d sent, %d added, %d pending, %d dropped, %d failed, %d out of scope%s",
+                    forwarder.sent.get(), forwarder.added.get(), forwarder.pending(),
+                    forwarder.dropped.get(), forwarder.failed.get(), oos, hint));
+        }).start();
     }
 
     void restore(String savedUrl) {

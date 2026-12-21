@@ -34,6 +34,7 @@ final class Forwarder {
     final AtomicLong added = new AtomicLong();
     final AtomicLong dropped = new AtomicLong();
     final AtomicLong failed = new AtomicLong();
+    final AtomicLong outOfScope = new AtomicLong();
     private volatile String lastError = "";
 
     Forwarder(BridgeClient client, Consumer<String> log) {
