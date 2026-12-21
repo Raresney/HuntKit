@@ -99,7 +99,9 @@ huntkit godmode bridge serve -p acme
 ```
 
 Send traffic with right-click, Send to HuntKit, or tick "Forward in-scope
-proxy traffic as it happens". Without Burp you can import a saved file
+proxy traffic as it happens". Live forwarding needs the target in Burp's
+Target > Scope; with an empty scope the counter line shows every request as
+"out of scope" and nothing is sent. Without Burp you can import a saved file
 instead:
 
 ```bash

@@ -9,6 +9,7 @@ from huntkit.godmode.traffic.redact import (
     redact_header,
     redact_set_cookie,
     redact_value,
+    scrub_body,
     scrub_text,
 )
 
@@ -37,6 +38,30 @@ def test_scrub_text_masks_catalog_matches_and_counts():
 def test_scrub_text_keeps_low_entropy_generic_matches():
     text = 'aws_secret = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"'
     assert scrub_text(text) == text
+
+
+def test_scrub_text_masks_emails():
+    counter = Counter()
+    out = scrub_text("to rares123@gmail.com and admin@sub.example.co.uk now", counter)
+    assert "rares123@gmail.com" not in out
+    assert "admin@sub.example.co.uk" not in out
+    assert out.count(MASK) == 2
+    assert counter.count == 2
+    assert scrub_text("no at sign here") == "no at sign here"
+
+
+def test_email_header_and_value_masked():
+    # An app header and a login parameter both carry the address in the clear.
+    assert redact_header("X-User-Email", "rares123@gmail.com") == MASK
+    assert redact_value("email", "rares123@gmail.com") == MASK
+
+
+def test_scrub_body_keeps_emails_as_evidence():
+    # A leaked address in a kept response body is the proof an IDOR turns on.
+    body = '{"email":"victim@acme.com","token":"secret-value-here"}'
+    out = scrub_body(body)
+    assert "victim@acme.com" in out
+    assert "secret-value-here" not in out
 
 
 def test_cookie_and_set_cookie():

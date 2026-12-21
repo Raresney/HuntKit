@@ -37,8 +37,9 @@ is written down as a known issue.
 - [ ] Browse the lab through Burp's proxy for a few minutes, logged in.
 - [ ] Right-click a few requests in Proxy history, Send to HuntKit. The
       bridge logs them.
-- [ ] Tick "Forward in-scope proxy traffic as it happens", browse more, and
-      check new requests arrive.
+- [ ] Add the target in Target > Scope. Tick "Forward in-scope proxy traffic
+      as it happens", browse more, and check new requests arrive. With the
+      scope empty the counter reads "out of scope" and nothing is sent.
 - [ ] Browse a host outside the workspace scope. Nothing from it is stored.
 - [ ] `huntkit godmode traffic endpoints -p lab` lists templated endpoints.
 - [ ] `huntkit godmode traffic params -p lab` lists parameters with bug

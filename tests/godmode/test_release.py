@@ -86,6 +86,8 @@ def test_stage_writes_checksums_and_zip(rel, tmp_path):
     (dest / "stale.txt").write_text("old")
     folder = rel.stage(dest, {"a.whl": src / "a.whl", "INSTALL.md": src / "INSTALL.md"})
     assert sorted(p.name for p in folder.iterdir()) == ["INSTALL.md", "SHA256SUMS", "a.whl"]
+    # sha256sum -c reads a CR as part of the file name, so Windows builds need LF too.
+    assert b"\r" not in (folder / "SHA256SUMS").read_bytes()
     sums = (folder / "SHA256SUMS").read_text().splitlines()
     assert sums[1] == f"{rel.sha256(folder / 'a.whl')}  a.whl"
 
