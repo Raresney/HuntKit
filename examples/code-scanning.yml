@@ -26,7 +26,7 @@ jobs:
     steps:
       - name: Run HuntKit
         id: hunt
-        uses: Raresney/HuntKit@v1
+        uses: Raresney/HuntKit@v0.5.0
         with:
           target: ${{ github.event.inputs.target || 'example.com' }}
           scope: "*.example.com"
