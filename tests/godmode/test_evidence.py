@@ -39,6 +39,7 @@ from huntkit.godmode.evidence import (
     timeline,
 )
 from huntkit.godmode.evidence import capture as capture_mod
+from huntkit.godmode.evidence import store as evidence_store
 from huntkit.godmode.evidence.model import check_indicator
 from huntkit.godmode.traffic.importers import parse_burp
 from huntkit.godmode.traffic.redact import MASK, scrub_body
@@ -163,9 +164,12 @@ def test_list_findings_on_an_empty_workspace(tmp_path):
 
 
 # --- evidence items ----------------------------------------------------------------
-def test_add_evidence_stores_hashed_files_and_refuses_other_hosts(tmp_path):
+def test_add_evidence_stores_hashed_files_and_refuses_other_hosts(tmp_path, monkeypatch):
     ws = _ws(tmp_path)
     fid = _finding(ws).id
+    # Freeze the capture time: the test re-adds an item and compares it to the
+    # first copy, so the two stores must stamp the same second.
+    monkeypatch.setattr(evidence_store, "_now", lambda: "2026-12-21T00:00:00+00:00")
     assert load_evidence(ws, fid) == []
     other = burp_doc(_pair(5, "x@y.com", host="api.acme.com"), _pair(1042, "alice@acme.com"))
     result = _add(ws, fid, other, BASELINE)
