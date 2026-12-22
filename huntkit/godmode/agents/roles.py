@@ -49,7 +49,11 @@ HYPOTHESIS = AgentSpec(
         "open-redirect, xss, sqli, auth, info-disclosure, other). Changing an object "
         "id to reach another user's data is idor on any method, also when the id is "
         "in the body. Each hypothesis names a concrete next check the operator can "
-        "run by hand. Confidence is low or medium only: medium when the endpoint "
+        "run by hand. The endpoint summary has an authed flag, true only when a "
+        "captured request to that endpoint carried a credential. Do not raise idor or "
+        "auth hypotheses on an endpoint whose authed is false; with no session it is "
+        "public, so there is no other user's data to reach. "
+        "Confidence is low or medium only: medium when the endpoint "
         "summary shows the parameter the hypothesis depends on, low otherwise. "
         'Final shape: {"hypotheses": [{"title": "...", "bug_class": "...", '
         '"endpoint": "<endpoint key>", "rationale": "...", "next_check": "...", '
@@ -152,7 +156,12 @@ def check_observations(
     return out
 
 
-def check_hypotheses(result: dict[str, Any], endpoints: set[str]) -> Checked:
+ACCESS_CONTROL = {"idor", "auth"}
+
+
+def check_hypotheses(
+    result: dict[str, Any], endpoints: set[str], authed: frozenset[str] = frozenset()
+) -> Checked:
     out = Checked()
     raw = result.get("hypotheses")
     if not isinstance(raw, list):
@@ -173,6 +182,13 @@ def check_hypotheses(result: dict[str, Any], endpoints: set[str]) -> Checked:
             out.dropped.append(f"unknown endpoint {fields['endpoint']!r}")
             continue
         bug_class = str(fields["bug_class"]).lower()
+        # An access-control hypothesis needs a session to escalate against. On an
+        # endpoint that never saw a credential there is none, so drop it as noise.
+        if bug_class in ACCESS_CONTROL and fields["endpoint"] not in authed:
+            out.dropped.append(
+                f"{bug_class} on public endpoint {fields['endpoint']!r} (no credential seen)"
+            )
+            continue
         confidence = str(item.get("confidence", "low")).lower()
         out.items.append(
             {
@@ -189,19 +205,22 @@ def _plain_changes(changes: Any, base: Exchange) -> Any:
     """Undo the usual small-model slips in ``changes.path`` before the strict rules run.
 
     Models often copy the endpoint key or the full URL into ``path``. When that
-    points at the base exchange's own origin, keep only the path; when it is the
-    endpoint template itself (``/users/{int}``), the path is not being changed.
-    Anything else is left alone for ``build_draft`` to judge.
+    points at the base exchange's own origin, keep only the path and fold any
+    query it carried into ``changes.query`` (unless the model already set one);
+    when it is the endpoint template itself (``/users/{int}``), the path is not
+    being changed. Anything else is left alone for ``build_draft`` to judge.
     """
     if not isinstance(changes, dict) or not isinstance(changes.get("path"), str):
         return changes
     path = _METHOD_PREFIX.sub("", changes["path"].strip())
+    out = dict(changes)
     if "://" in path:
         parts = urllib.parse.urlsplit(path)
-        if f"{parts.scheme}://{parts.netloc}" != base.origin or parts.query:
+        if f"{parts.scheme}://{parts.netloc}" != base.origin:
             return changes
+        if parts.query and "query" not in out:
+            out["query"] = dict(urllib.parse.parse_qsl(parts.query, keep_blank_values=True))
         path = parts.path or "/"
-    out = dict(changes)
     if path == template_path(urllib.parse.urlsplit(base.url).path or "/")[0]:
         del out["path"]
     else:

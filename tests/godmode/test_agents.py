@@ -305,6 +305,7 @@ def test_observation_and_hypothesis_checks():
             ]
         },
         eps,
+        frozenset(eps),
     )
     assert [(h["bug_class"], h["confidence"]) for h in hyp.items] == [
         ("idor", "low"),
@@ -313,6 +314,28 @@ def test_observation_and_hypothesis_checks():
     assert len(hyp.dropped) == 3
     assert check_hypotheses({"hypotheses": "x"}, eps).dropped == [
         "final answer has no hypotheses list"
+    ]
+
+
+def test_access_control_hypotheses_on_public_endpoints_are_dropped():
+    eps = {"GET https://a/x", "GET https://a/pub"}
+    base = {"title": "t", "rationale": "r", "next_check": "c"}
+    result = {
+        "hypotheses": [
+            {**base, "endpoint": "GET https://a/x", "bug_class": "idor"},
+            {**base, "endpoint": "GET https://a/pub", "bug_class": "idor"},
+            {**base, "endpoint": "GET https://a/pub", "bug_class": "auth"},
+            {**base, "endpoint": "GET https://a/pub", "bug_class": "xss"},
+        ]
+    }
+    hyp = check_hypotheses(result, eps, frozenset({"GET https://a/x"}))
+    assert [(h["endpoint"], h["bug_class"]) for h in hyp.items] == [
+        ("GET https://a/x", "idor"),
+        ("GET https://a/pub", "xss"),
+    ]
+    assert hyp.dropped == [
+        "idor on public endpoint 'GET https://a/pub' (no credential seen)",
+        "auth on public endpoint 'GET https://a/pub' (no credential seen)",
     ]
 
 

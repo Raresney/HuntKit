@@ -83,6 +83,7 @@ def run_investigation(
 ) -> Investigation:
     inventory = load_endpoints(ws)
     endpoints = {ep.key for ep in inventory}
+    authed = frozenset(ep.key for ep in inventory if ep.authed)
     if not endpoints:
         raise NoTraffic(f"no imported traffic in '{ws.program}'")
     exchanges = {ex.id: ex for ex in load_exchanges(ws)}
@@ -134,7 +135,7 @@ def run_investigation(
                 Toolbox(ws, llm.gateway, HYPOTHESIS.tools),
                 on_event=record,
             )
-            hyp = check_hypotheses(hyp_raw, endpoints)
+            hyp = check_hypotheses(hyp_raw, endpoints, authed)
             inv.hypotheses = hyp.items
             inv.dropped += hyp.dropped
 

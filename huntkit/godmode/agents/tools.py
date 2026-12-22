@@ -52,6 +52,7 @@ def endpoint_summary(ep: Endpoint) -> dict[str, Any]:
         "key": ep.key,
         "hits": ep.hits,
         "statuses": sorted(ep.statuses),
+        "authed": ep.authed,
         "params": sorted(ep.params),
         "hints": hints,
     }
