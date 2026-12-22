@@ -154,10 +154,23 @@ def _method(value: Any, base: str) -> str:
     return method
 
 
-def _path(value: Any, base: str) -> str:
+def _path(value: Any, base: str, base_host: str = "") -> str:
     if value is None:
         return base
     path = _clean(value, "path", MAX_PATH)
+    # Small local models sometimes emit a full URL where a path is expected.
+    # Accept it only when it points at the request's own host, and keep just
+    # the path. The draft is rebuilt against the base host either way, so a
+    # mismatched host is a sign of a confused model, not a redirect to honour.
+    split = urllib.parse.urlsplit(path)
+    if split.scheme:
+        if split.scheme not in ("http", "https") or not split.netloc:
+            raise DraftError(f"path is not a valid URL or path, got {path[:80]!r}")
+        if (split.hostname or "").casefold() != base_host.casefold():
+            raise DraftError(
+                f"path points to a different host ({split.hostname!r}) than the request"
+            )
+        path = split.path or "/"
     if not path.startswith("/") or path.startswith("//"):
         raise DraftError(f"path must start with a single /, got {path[:80]!r}")
     if any(c in path for c in " ?#\\"):
@@ -234,7 +247,7 @@ def build_draft(
         raise DraftError(f"unknown change(s): {', '.join(unknown)}")
     parts = urllib.parse.urlsplit(base.url)
     method = _method(changes.get("method"), base.method)
-    path = _path(changes.get("path"), parts.path or "/")
+    path = _path(changes.get("path"), parts.path or "/", parts.hostname or "")
     query = _query(changes.get("query"), parts.query)
     headers = _headers(changes.get("headers"), base.request_headers)
     body = base.request_body

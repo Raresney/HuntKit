@@ -4,12 +4,14 @@ from huntkit.godmode.traffic.importers import parse_burp, parse_har
 from huntkit.godmode.traffic.intel import (
     ParamRule,
     ParamStat,
+    _has_credentials,
     _rule_matches,
     build_endpoints,
     hints_for,
     known_hints,
     param_findings,
 )
+from huntkit.godmode.traffic.model import COOKIE, Exchange, Param
 from huntkit.godmode.traffic.redact import MASK
 from huntkit.godmode.traffic.templating import classify_segment, template_path
 
@@ -101,6 +103,37 @@ def test_idor_names_and_cookie_only_params():
     assert hints("sid") == []
     assert hints("theme", "cookie", MASK) == []
     assert hints("id", "cookie", "5") == []
+
+
+def _ex(path, headers=(), params=()):
+    return Exchange(
+        source="burp",
+        method="GET",
+        url=f"https://a.acme.com{path}",
+        scheme="https",
+        host="a.acme.com",
+        port=443,
+        path=path,
+        status=200,
+        mime="JSON",
+        request_headers=tuple(headers),
+        request_body="",
+        response_headers=(),
+        response_length=0,
+        params=tuple(params),
+    )
+
+
+def test_endpoints_flag_credentialed_requests():
+    pub = _ex("/public")
+    bearer = _ex("/me", headers=[("Authorization", "[REDACTED]")])
+    cookie_param = _ex("/cart", params=[Param("session", COOKIE, "[REDACTED]")])
+    assert not _has_credentials(pub)
+    assert _has_credentials(bearer) and _has_credentials(cookie_param)
+    eps = {e.template: e for e in build_endpoints([pub, bearer, cookie_param])}
+    assert eps["/public"].authed is False
+    assert eps["/me"].authed is True and eps["/cart"].authed is True
+    assert eps["/me"].to_dict()["authed"] is True
 
 
 def test_known_hints():

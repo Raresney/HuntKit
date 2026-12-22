@@ -124,6 +124,10 @@ class Endpoint:
     mimes: set[str] = field(default_factory=set)
     params: dict[str, ParamStat] = field(default_factory=dict)
     example: str = ""
+    # True once any captured request to this endpoint carried a credential
+    # (an Authorization or Cookie header, or a cookie parameter). An endpoint
+    # that never saw one is public: there is no session to escalate against.
+    authed: bool = False
 
     @property
     def key(self) -> str:
@@ -138,6 +142,7 @@ class Endpoint:
             "statuses": sorted(self.statuses),
             "mimes": sorted(self.mimes),
             "example": self.example,
+            "authed": self.authed,
             "params": [
                 {
                     "name": p.name,
@@ -152,6 +157,17 @@ class Endpoint:
         }
 
 
+_CREDENTIAL_HEADERS = frozenset({"authorization", "cookie"})
+
+
+def _has_credentials(ex: Exchange) -> bool:
+    """Whether this request carried a credential. Values are redacted by import,
+    so the header or cookie parameter being present at all is the signal."""
+    if any(name.lower() in _CREDENTIAL_HEADERS and value for name, value in ex.request_headers):
+        return True
+    return any(p.location == COOKIE for p in ex.params)
+
+
 def build_endpoints(exchanges: Iterable[Exchange]) -> list[Endpoint]:
     endpoints: dict[str, Endpoint] = {}
     # Sorting by id makes the inventory independent of import order.
@@ -160,6 +176,7 @@ def build_endpoints(exchanges: Iterable[Exchange]) -> list[Endpoint]:
         ep = Endpoint(ex.method, ex.origin, template)
         ep = endpoints.setdefault(ep.key, ep)
         ep.hits += 1
+        ep.authed = ep.authed or _has_credentials(ex)
         if ex.status is not None:
             ep.statuses.add(ex.status)
         if ex.mime:
