@@ -38,7 +38,7 @@ Load the jar in Burp under Extensions → Installed → Add, with type Java.
    huntkit init acme -s "*.acme.com"
    ```
 
-2. Start the bridge. It needs a God Mode license that grants `burp_bridge`:
+2. Start the bridge:
 
    ```bash
    huntkit godmode bridge serve -p acme
@@ -127,5 +127,4 @@ carries an `Origin` header, so a web page in a browser cannot reach it.
 - `POST /v1/evidence` takes `{"finding", "kind", "note", "items": [...]}`,
   with items shaped as for `/v1/exchanges`, and returns `{"finding", "added",
   "ids", "duplicates", "refused", "errors", "confidence"}`. A malformed body
-  gets 400, an unknown finding or kind gets 409. Both evidence routes answer
-  403 when the license does not include `evidence_engine`.
+  gets 400, an unknown finding or kind gets 409.
