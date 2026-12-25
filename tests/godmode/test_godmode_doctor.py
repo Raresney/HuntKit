@@ -6,7 +6,6 @@ from huntkit.godmode.doctor import (
     check_ai,
     check_core,
     check_java,
-    check_license,
     check_policy,
     check_workspace,
 )
@@ -87,12 +86,6 @@ def test_ai_unknown_provider_warns():
     assert check_ai(_config("nonexistent")).state is CheckState.WARN
 
 
-def test_missing_license_warns_without_failing():
-    check = check_license()
-    assert check.state is CheckState.WARN
-    assert "license activate" in check.detail
-
-
 def test_run_checks_order_and_no_failures(tmp_path):
     checks = run_checks(
         _config(), base=tmp_path, which=lambda name: None, find_spec=lambda name: None
@@ -100,7 +93,6 @@ def test_run_checks_order_and_no_failures(tmp_path):
     assert [c.name for c in checks] == [
         "core version",
         "workspace root",
-        "license",
         "ai provider",
         "policy gateway",
         "java runtime",

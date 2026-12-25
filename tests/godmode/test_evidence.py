@@ -416,10 +416,6 @@ def test_cli_needs_a_workspace(home):
     assert _cli("list").exit_code == 2
 
 
-def test_evidence_is_a_paid_feature(home, real_license):
-    assert _cli("list").exit_code != 0
-
-
 def test_counted_input_redaction_and_store_edge_cases(tmp_path, monkeypatch):
     from huntkit.godmode.evidence import store as store_mod
     from huntkit.godmode.traffic.redact import Counter

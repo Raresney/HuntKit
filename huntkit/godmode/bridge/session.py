@@ -15,7 +15,7 @@ import os
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from ..licensing.state import config_home
+from ..config import config_home
 
 SESSION_FILE = "bridge.json"
 

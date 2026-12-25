@@ -9,7 +9,6 @@ import typer
 
 from ...core.workspace import Workspace, list_workspaces
 from ...utils import terminal as term
-from ..licensing.gate import require
 from .server import DEFAULT_PORT, DashboardError, DashboardServer, new_token
 
 FEATURE = "web_dashboard"
@@ -38,7 +37,6 @@ def dashboard_cmd(
     ),
 ) -> None:
     """Serve the web dashboard for a workspace until Ctrl+C."""
-    require(FEATURE)
     ws = _open(ctx, program)
     try:
         server = DashboardServer(ws, token=new_token(), host=host, port=port)

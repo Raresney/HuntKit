@@ -1,8 +1,8 @@
-"""HuntKit God Mode: the private edition layer on top of HuntKit Standard.
+"""HuntKit God Mode: the edition layer on top of HuntKit Standard.
 
-Everything God Mode adds lives under this package so the public core can be
-merged in from upstream without conflicts (see docs/godmode/ROADMAP.md). The
-public core stays MIT; this package is proprietary (see LICENSE beside it).
+Everything God Mode adds lives under this package, kept separate from the
+public core so the two can evolve without stepping on each other. All of
+HuntKit, God Mode included, is MIT licensed.
 
 G0 provides the edition skeleton: edition and core-compatibility info, the
 feature catalog, and readiness checks, exposed as ``huntkit godmode``.

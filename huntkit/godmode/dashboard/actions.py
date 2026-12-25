@@ -21,7 +21,6 @@ from ..drafts.store import set_status
 from ..evidence.model import FINDING_ID, VERDICTS, EvidenceError
 from ..evidence.plan import STEP_STATUSES
 from ..evidence.store import record_verdict, update_step
-from ..licensing import gate
 from . import data
 
 ACTOR = "operator"
@@ -31,15 +30,6 @@ MAX_TEXT = 2000
 
 class ActionError(ValueError):
     """The action was refused; the message is safe to show the operator."""
-
-
-class NotLicensed(ActionError):
-    """The license does not include the feature behind this action."""
-
-
-def _licensed(feature: str) -> None:
-    if not gate.current_state().grants(feature):
-        raise NotLicensed(f"your license does not include {feature}")
 
 
 def _str(payload: dict[str, Any], key: str, *, required: bool = True) -> str:
@@ -63,7 +53,6 @@ def _finding_id(payload: dict[str, Any]) -> str:
 
 def draft_status(ws: Workspace, payload: dict[str, Any]) -> Any:
     """Approve or reject one draft, like `godmode drafts approve|reject`."""
-    _licensed("ai_agents")
     try:
         set_status(ws, ws.gateway(), ACTOR, _str(payload, "id"), _str(payload, "status"))
     except DraftError as exc:
@@ -73,7 +62,6 @@ def draft_status(ws: Workspace, payload: dict[str, Any]) -> Any:
 
 def verdict(ws: Workspace, payload: dict[str, Any]) -> Any:
     """Record or clear the operator's verdict, like `godmode evidence verdict`."""
-    _licensed("evidence_engine")
     finding_id = _finding_id(payload)
     value = _str(payload, "verdict")
     if value != CLEAR and value not in VERDICTS:
@@ -95,7 +83,6 @@ def verdict(ws: Workspace, payload: dict[str, Any]) -> Any:
 
 def plan_step(ws: Workspace, payload: dict[str, Any]) -> Any:
     """Set a plan step's status and note, like `godmode evidence plan step`."""
-    _licensed("advanced_testing")
     finding_id = _finding_id(payload)
     status = _str(payload, "status")
     if status not in STEP_STATUSES:

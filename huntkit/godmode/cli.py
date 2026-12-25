@@ -15,14 +15,12 @@ from .edition import edition_info
 from .evidence.cli import evidence_app
 from .features import FEATURES, available_features
 from .graph.cli import graph_app
-from .licensing.cli import license_app
 from .traffic.cli import traffic_app
 
 godmode_app = typer.Typer(
     no_args_is_help=True,
     help="God Mode edition: status, feature catalog, and readiness checks.",
 )
-godmode_app.add_typer(license_app, name="license")
 godmode_app.add_typer(bridge_app, name="bridge")
 godmode_app.add_typer(traffic_app, name="traffic")
 godmode_app.add_typer(agents_app, name="agents")
@@ -45,7 +43,7 @@ def _feature_status(available: bool) -> str:
 
 @godmode_app.command("status")
 def status() -> None:
-    """Show the edition, versions, license state, and the feature catalog."""
+    """Show the edition, versions, and the feature catalog."""
     info = edition_info()
     term.banner(f"HuntKit {info.title}")
     term.print_table(
@@ -56,14 +54,12 @@ def status() -> None:
             ("core version", info.core_version),
             ("god mode version", info.godmode_version),
             ("core compatible", "yes" if info.core_ok else "no"),
-            ("license", info.license),
         ],
     )
 
-    table = term.make_table("Features", ["id", "feature", "milestone", "status", "tier"])
+    table = term.make_table("Features", ["id", "feature", "milestone", "status"])
     for f in FEATURES:
-        tier = "paid" if f.paid else "free"
-        table.add_row(f.id, f.title, f.milestone, _feature_status(f.available), tier)
+        table.add_row(f.id, f.title, f.milestone, _feature_status(f.available))
     term.console.print(table)
     term.info(f"{len(available_features())}/{len(FEATURES)} God Mode features available.")
     if not info.core_ok:

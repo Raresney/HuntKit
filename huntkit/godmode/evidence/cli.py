@@ -11,7 +11,6 @@ from ...core.workspace import Workspace, list_workspaces
 from ...utils import terminal as term
 from ..drafts.model import DraftError
 from ..drafts.store import load_draft
-from ..licensing.gate import require
 from ..traffic.importers import TrafficImportError, read_export
 from .capture import captures_from_burp
 from .confidence import CRITERIA, Confidence
@@ -60,7 +59,6 @@ def _fail(exc: Exception) -> typer.Exit:
 @evidence_app.command("criteria")
 def criteria_cmd() -> None:
     """What each confidence level needs."""
-    require(FEATURE)
     rows = [(level.label, CRITERIA[level]) for level in Confidence]
     term.print_table(
         "Confidence criteria (each level needs the ones above)", ["level", "needs"], rows
@@ -80,7 +78,6 @@ def new_cmd(
     program: Optional[str] = typer.Option(None, "--program", "-p", help=_PROGRAM_HELP),
 ) -> None:
     """Open a finding."""
-    require(FEATURE)
     ws = _open(ctx, program)
     drafts: list[str] = []
     investigation = ""
@@ -136,7 +133,6 @@ def add_cmd(
     program: Optional[str] = typer.Option(None, "--program", "-p", help=_PROGRAM_HELP),
 ) -> None:
     """Store requests and responses saved from Burp as evidence. Redacted first."""
-    require(FEATURE)
     ws = _open(ctx, program)
     try:
         if kind is None:
@@ -167,7 +163,6 @@ def list_cmd(
     program: Optional[str] = typer.Option(None, "--program", "-p", help=_PROGRAM_HELP),
 ) -> None:
     """List findings with their confidence."""
-    require(FEATURE)
     ws = _open(ctx, program)
     rows = []
     for finding in list_findings(ws):
@@ -200,7 +195,6 @@ def show_cmd(
     program: Optional[str] = typer.Option(None, "--program", "-p", help=_PROGRAM_HELP),
 ) -> None:
     """Show a finding, its evidence and why it has its confidence."""
-    require(FEATURE)
     ws = _open(ctx, program)
     try:
         finding, evidence, result = assess_finding(ws, finding_id)
@@ -251,7 +245,6 @@ def timeline_cmd(
     program: Optional[str] = typer.Option(None, "--program", "-p", help=_PROGRAM_HELP),
 ) -> None:
     """Audit entries about a finding, its evidence and its drafts."""
-    require(FEATURE)
     ws = _open(ctx, program)
     try:
         finding, _, _ = assess_finding(ws, finding_id)
@@ -286,7 +279,6 @@ def verdict_cmd(
     program: Optional[str] = typer.Option(None, "--program", "-p", help=_PROGRAM_HELP),
 ) -> None:
     """Record your verdict. Confirmed still needs the evidence to back it."""
-    require(FEATURE)
     ws = _open(ctx, program)
     value = None if verdict == "clear" else verdict
     try:
@@ -307,7 +299,6 @@ def verify_cmd(
     program: Optional[str] = typer.Option(None, "--program", "-p", help=_PROGRAM_HELP),
 ) -> None:
     """Check every evidence file against its recorded SHA-256."""
-    require(FEATURE)
     ws = _open(ctx, program)
     try:
         _, evidence, result = assess_finding(ws, finding_id)
@@ -367,7 +358,6 @@ def plan_new_cmd(
     program: Optional[str] = typer.Option(None, "--program", "-p", help=_PROGRAM_HELP),
 ) -> None:
     """Write a skeleton plan: a baseline, a test per linked draft, playbook checks."""
-    require(PLAN_FEATURE)
     ws = _open(ctx, program)
     try:
         plan = create_plan(
@@ -386,7 +376,6 @@ def plan_show_cmd(
     program: Optional[str] = typer.Option(None, "--program", "-p", help=_PROGRAM_HELP),
 ) -> None:
     """Show the plan and how far it got."""
-    require(PLAN_FEATURE)
     ws = _open(ctx, program)
     try:
         plan = load_plan(ws, finding_id)
@@ -409,7 +398,6 @@ def plan_add_cmd(
     program: Optional[str] = typer.Option(None, "--program", "-p", help=_PROGRAM_HELP),
 ) -> None:
     """Append a step to the plan."""
-    require(PLAN_FEATURE)
     ws = _open(ctx, program)
     try:
         plan = add_step(
@@ -443,7 +431,6 @@ def plan_step_cmd(
     program: Optional[str] = typer.Option(None, "--program", "-p", help=_PROGRAM_HELP),
 ) -> None:
     """Edit a step or set its status. Linking evidence with `add --step` marks it done."""
-    require(PLAN_FEATURE)
     ws = _open(ctx, program)
     try:
         plan = update_step(

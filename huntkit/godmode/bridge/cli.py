@@ -9,8 +9,6 @@ import typer
 
 from ...core.workspace import Workspace, list_workspaces
 from ...utils import terminal as term
-from ..evidence.cli import FEATURE as EVIDENCE_FEATURE
-from ..licensing.gate import require
 from .server import DEFAULT_PORT, BridgeError, BridgeServer, new_token
 from .session import Session, read_session, remove_session, session_path, write_session
 
@@ -47,7 +45,6 @@ def serve(
     The workspace must have a scope: the bridge sees everything Burp proxies,
     and the scope is what keeps unrelated browsing out of the engagement.
     """
-    license_state = require(FEATURE)
     ws = _open(ctx, program)
     if not ws.scope_in:
         term.error(f"workspace {ws.program!r} has no in-scope entries.")
@@ -59,7 +56,7 @@ def serve(
             token=new_token(),
             host=host,
             port=port,
-            evidence=license_state.grants(EVIDENCE_FEATURE),
+            evidence=True,
         )
     except (BridgeError, OSError) as exc:
         term.error(f"bridge did not start: {exc}")

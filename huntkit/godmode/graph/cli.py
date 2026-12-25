@@ -10,7 +10,6 @@ import typer
 from ...core.workspace import Workspace, list_workspaces
 from ...utils import filesystem as fs
 from ...utils import terminal as term
-from ..licensing.gate import require
 from .build import build_graph
 from .export import FORMATS, render
 from .model import KINDS, Graph
@@ -39,7 +38,6 @@ def _open(ctx: typer.Context, program: Optional[str]) -> Workspace:
 
 
 def _graph(ctx: typer.Context, program: Optional[str], host: str = "") -> Graph:
-    require(FEATURE)
     graph = build_graph(_open(ctx, program))
     return graph.subgraph(host) if host else graph
 

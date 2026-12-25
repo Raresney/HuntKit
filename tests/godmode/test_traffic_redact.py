@@ -42,8 +42,8 @@ def test_scrub_text_keeps_low_entropy_generic_matches():
 
 def test_scrub_text_masks_emails():
     counter = Counter()
-    out = scrub_text("to rares123@gmail.com and admin@sub.example.co.uk now", counter)
-    assert "rares123@gmail.com" not in out
+    out = scrub_text("to rares@example.com and admin@sub.example.co.uk now", counter)
+    assert "rares@example.com" not in out
     assert "admin@sub.example.co.uk" not in out
     assert out.count(MASK) == 2
     assert counter.count == 2
@@ -52,8 +52,8 @@ def test_scrub_text_masks_emails():
 
 def test_email_header_and_value_masked():
     # An app header and a login parameter both carry the address in the clear.
-    assert redact_header("X-User-Email", "rares123@gmail.com") == MASK
-    assert redact_value("email", "rares123@gmail.com") == MASK
+    assert redact_header("X-User-Email", "rares@example.com") == MASK
+    assert redact_value("email", "rares@example.com") == MASK
 
 
 def test_scrub_body_keeps_emails_as_evidence():

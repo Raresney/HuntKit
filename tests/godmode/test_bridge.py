@@ -281,11 +281,6 @@ def test_cli_info(home):
     assert TOKEN in result.stdout
 
 
-def test_bridge_is_a_paid_feature(home, real_license):
-    result = runner.invoke(app, ["godmode", "bridge", "serve"])
-    assert result.exit_code == 3 and "needs a God Mode license" in result.output
-
-
 def test_handler_logs_through_logging(bridge, caplog):
     caplog.set_level("DEBUG", logger=srv_mod.log.name)
     call(bridge, "GET", "/v1/session")

@@ -58,8 +58,6 @@ def test_edition_info_describes_the_build():
     assert info.title == "God Mode"
     assert info.core_version == __version__
     assert info.core_ok is True
-    assert info.license == "none activated"  # isolated config home has no license
-    assert edition_info(license="valid: x").license == "valid: x"
 
 
 def test_edition_info_flags_an_old_core():
@@ -83,7 +81,6 @@ def test_only_the_skeleton_is_available_in_g0():
     assert [f.id for f in available_features()] == [
         "godmode_core",
         "http_intel",
-        "licensing",
         "burp_bridge",
         "ai_agents",
         "advanced_testing",
