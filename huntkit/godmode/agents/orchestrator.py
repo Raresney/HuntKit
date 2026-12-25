@@ -30,7 +30,7 @@ from ..traffic.store import load_endpoints, load_exchanges
 from .agent import AgentFailed, Event, run_agent
 from .budget import BudgetExceeded
 from .context import base_exchanges, endpoint_lines
-from .leads import candidate_leads
+from .leads import candidate_leads, uncovered_strong_leads
 from .llm import AgentLLM, ModelCallFailed, SendRefused
 from .roles import (
     HTTP_ANALYST,
@@ -121,6 +121,21 @@ def run_investigation(
         )
         obs = check_observations(analyst, endpoints, exchange_ids)
         inv.observations, inv.dropped = obs.items, list(obs.dropped)
+
+        # Safety net: a textbook id-in-path IDOR needs no model judgement, so a
+        # weak analyst must not be able to drop one. Promote the strongest such
+        # leads the analyst did not name, on endpoints that showed a credential
+        # (a public one has no session to escalate, see the hypothesis guard).
+        covered = {o["endpoint"] for o in inv.observations}
+        for lead in uncovered_strong_leads(leads, covered):
+            if lead.endpoint in authed:
+                inv.observations.append(
+                    {
+                        "endpoint": lead.endpoint,
+                        "note": "rule lead the analyst did not cover: " + "; ".join(lead.signals),
+                        "exchange_ids": lead.exchange_ids,
+                    }
+                )
 
         if inv.observations:
             named = [o["endpoint"] for o in inv.observations]
