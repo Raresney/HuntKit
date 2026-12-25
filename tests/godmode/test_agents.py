@@ -317,6 +317,17 @@ def test_observation_and_hypothesis_checks():
     ]
 
 
+def test_uncovered_strong_leads_promotes_only_uncovered_path_idor():
+    from huntkit.godmode.agents.leads import Lead, uncovered_strong_leads
+
+    users = Lead("GET https://a/users/{int}", ["idor"], ["x"], (0, 0, -1, "users"))
+    items = Lead("GET https://a/items/{int}", ["idor"], [], (0, 0, -1, "items"))
+    search = Lead("GET https://a/q", ["sqli"], [], (4, 1, -1, "q"))
+    numeric = Lead("GET https://a/n", ["idor"], [], (8, 1, -1, "n"))  # weak: not in the path
+    out = uncovered_strong_leads([users, items, search, numeric], {"GET https://a/users/{int}"})
+    assert [ld.endpoint for ld in out] == ["GET https://a/items/{int}"]
+
+
 def test_access_control_hypotheses_on_public_endpoints_are_dropped():
     eps = {"GET https://a/x", "GET https://a/pub"}
     base = {"title": "t", "rationale": "r", "next_check": "c"}
@@ -398,9 +409,17 @@ def test_investigation_stops_on_budget_and_skips_empty_hypotheses(tmp_path):
     inv = run_investigation(ws, _llm(ws, looping, budget=Budget(max_calls=2)))
     assert inv.status == "stopped" and "call budget" in inv.error
 
-    nothing = Scripted({"Role: HTTP analyst": [_j({"final": {"observations": []}})]})
+    # The analyst found nothing, but a textbook id-in-path IDOR on an authed
+    # endpoint is promoted anyway, so the hypothesis stage still runs on it.
+    nothing = Scripted(
+        {
+            "Role: HTTP analyst": [_j({"final": {"observations": []}})],
+            "Role: hypothesis writer": [_j({"final": {"hypotheses": []}})],
+        }
+    )
     inv = run_investigation(ws, _llm(ws, nothing))
-    assert inv.status == "done" and inv.hypotheses == [] and inv.usage["calls"] == 1
+    assert inv.status == "done" and inv.usage["calls"] == 2
+    assert any("analyst did not cover" in o["note"] for o in inv.observations)
 
 
 def test_investigation_needs_traffic(tmp_path):

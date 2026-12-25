@@ -102,6 +102,22 @@ def _lead(ep: Endpoint, ids: list[str]) -> Lead | None:
     return Lead(ep.key, signals, ids, (best, in_path, -len(signals), ep.key))
 
 
+def uncovered_strong_leads(leads: Iterable[Lead], covered: set[str], limit: int = 3) -> list[Lead]:
+    """The strongest leads a weak analyst must not be allowed to lose.
+
+    An object id straight in the path (``/basket/{int}``) is the most reliable
+    IDOR signal HuntKit has, and it needs no model judgement. When the analyst
+    did not name such an endpoint, return it anyway (strongest first) so the
+    hypothesis stage still sees it. ``rank`` is ``(bug class, id-in-path, ...)``,
+    so ``rank[0] == 0`` is idor and ``rank[1] == 0`` is the id-in-path case.
+    """
+    strong = sorted(
+        (ld for ld in leads if ld.rank[0] == 0 and ld.rank[1] == 0 and ld.endpoint not in covered),
+        key=lambda ld: ld.rank,
+    )
+    return strong[:limit]
+
+
 def candidate_leads(
     endpoints: Iterable[Endpoint], exchanges: Iterable[Exchange], limit: int = MAX_LEADS
 ) -> list[Lead]:
