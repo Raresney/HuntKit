@@ -12,7 +12,6 @@ from huntkit.godmode.dashboard import server as srv_mod
 from huntkit.godmode.dashboard.server import CSRF_HEADER, MAX_ACTION_BODY
 from huntkit.godmode.drafts.store import load_draft
 from huntkit.godmode.evidence.store import create_plan, load_plan, load_verdict
-from huntkit.godmode.licensing import gate
 from huntkit.policy import AuditLog
 
 from .test_dashboard import _req, server  # noqa: F401
@@ -189,21 +188,6 @@ def test_plan_steps(server):  # noqa: F811
     assert code == 400 and "status must be one of" in body["error"]
     code, body = _post(server, path, {"finding": "HK-0001", "step": "S99", "status": "done"})
     assert code == 400 and "no step" in body["error"]
-
-
-def test_actions_check_the_license(server, monkeypatch):  # noqa: F811
-    class Partial:
-        def grants(self, feature):
-            return feature == "web_dashboard"
-
-    monkeypatch.setattr(gate, "current_state", lambda: Partial())
-    for path, payload in (
-        ("/api/actions/draft-status", {"id": "DR-0000000000", "status": "approved"}),
-        ("/api/actions/verdict", {"finding": "HK-0001", "verdict": "refuted"}),
-        ("/api/actions/plan-step", {"finding": "HK-0001", "step": "S1", "status": "done"}),
-    ):
-        code, body = _post(server, path, payload)
-        assert code == 403 and "license does not include" in body["error"], path
 
 
 def test_action_errors_do_not_leak(server, monkeypatch):  # noqa: F811

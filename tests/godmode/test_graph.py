@@ -277,7 +277,3 @@ def test_cli_empty_and_errors(home):
     assert _cli("paths", "-p", "empty").exit_code == 0
     Workspace.open("second", base=home)
     assert _cli("summary").exit_code == 2  # two workspaces, none picked
-
-
-def test_graph_is_a_paid_feature(home, real_license):
-    assert _cli("summary").exit_code != 0

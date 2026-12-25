@@ -197,7 +197,3 @@ def test_cli_plan_show_without_a_plan(home):  # noqa: F811
     _finding(ws)
     assert _cli("plan", "show", "HK-0001").exit_code == 2
     assert _cli("add", "HK-0001", "x.xml", "--step", "S1").exit_code != 0
-
-
-def test_plans_are_a_paid_feature(home, real_license):  # noqa: F811
-    assert _cli("plan", "show", "HK-0001").exit_code != 0

@@ -42,7 +42,6 @@ def test_status_shows_edition_and_catalog(home):
     for feature_id in (
         "godmode_core",
         "http_intel",
-        "licensing",
         "burp_bridge",
         "ai_agents",
         "evidence_engine",
@@ -50,7 +49,7 @@ def test_status_shows_edition_and_catalog(home):
         "web_dashboard",
     ):
         assert feature_id in out
-    assert "9/9" in out
+    assert "8/8" in out
 
 
 def test_status_warns_on_old_core(home, monkeypatch):
@@ -66,7 +65,7 @@ def test_doctor_passes_in_a_clean_home(home):
     result = runner.invoke(app, ["godmode", "doctor"])
     assert result.exit_code == 0, result.stdout
     out = result.stdout
-    for name in ("core version", "workspace root", "license", "ai provider", "java runtime"):
+    for name in ("core version", "workspace root", "ai provider", "java runtime"):
         assert name in out
     assert "ready" in out
 

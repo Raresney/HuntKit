@@ -50,20 +50,14 @@ class EditionInfo:
     core_version: str
     godmode_version: str
     core_ok: bool
-    license: str
 
 
-def edition_info(core_version: str = CORE_VERSION, license: str | None = None) -> EditionInfo:
-    """Describe the running build; ``license`` defaults to the activated one."""
-    if license is None:
-        from .licensing.state import current
-
-        license = current().summary()
+def edition_info(core_version: str = CORE_VERSION) -> EditionInfo:
+    """Describe the running build."""
     return EditionInfo(
         edition=EDITION,
         title=EDITION_TITLE,
         core_version=core_version,
         godmode_version=GODMODE_VERSION,
         core_ok=core_compatible(core_version),
-        license=license,
     )

@@ -367,11 +367,6 @@ def test_cli_drafts_needs_a_workspace(home):
     assert runner.invoke(app, ["godmode", "drafts", "list"]).exit_code == 2
 
 
-def test_drafts_are_a_paid_feature(home, real_license):
-    result = runner.invoke(app, ["godmode", "drafts", "list"])
-    assert result.exit_code != 0
-
-
 # --- bridge ------------------------------------------------------------------------
 def test_bridge_hands_out_approved_drafts(bridge):
     ws = bridge.ws

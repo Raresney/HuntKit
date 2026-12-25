@@ -8,7 +8,6 @@ import typer
 
 from ...core.workspace import Workspace, list_workspaces
 from ...utils import terminal as term
-from ..licensing.gate import require
 from .model import APPROVED, REJECTED, STATUSES, DraftError
 from .store import load_draft, load_drafts, set_status
 
@@ -43,7 +42,6 @@ def list_cmd(
     ),
 ) -> None:
     """List drafts, oldest first."""
-    require(FEATURE)
     if status is not None and status not in STATUSES:
         term.error(f"unknown status {status!r} (choose: {', '.join(STATUSES)})")
         raise typer.Exit(2)
@@ -62,7 +60,6 @@ def show_cmd(
     program: Optional[str] = typer.Option(None, "--program", "-p", help=_PROGRAM_HELP),
 ) -> None:
     """Show one draft and the raw request Burp will get."""
-    require(FEATURE)
     ws = _open(ctx, program)
     try:
         draft = load_draft(ws, draft_id)
@@ -93,7 +90,6 @@ def show_cmd(
 
 
 def _move(ctx: typer.Context, ids: list[str], program: Optional[str], status: str) -> None:
-    require(FEATURE)
     ws = _open(ctx, program)
     gateway = ws.gateway()
     failed = False

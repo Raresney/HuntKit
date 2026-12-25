@@ -275,7 +275,3 @@ def test_cli_plan_cloud_and_failures(home, monkeypatch):  # noqa: F811
     _use(monkeypatch, Scripted({ROLE: [_j({"final": {"steps": [{"kind": "test"}]}})]}))
     empty = _plan_cli(finding.id)
     assert empty.exit_code == 1 and "dropped:" in empty.output and "no plan written" in empty.output
-
-
-def test_planner_is_a_paid_feature(home, real_license):  # noqa: F811
-    assert runner.invoke(app, ["godmode", "agents", "plan", "HK-0001"]).exit_code != 0

@@ -5,20 +5,17 @@ the extension inside a real Burp, a real model, and a browser. Use a target
 you are authorised to test, such as a local lab (OWASP Juice Shop, DVWA) or
 an in-scope bug bounty asset.
 
-Install from the bundle, not from the repository, so the test covers what a
-buyer gets. Tick each box; anything that fails is a release blocker unless it
-is written down as a known issue.
+Install into a fresh virtual environment so the test covers what a new user
+gets. Tick each box; anything that fails is a release blocker unless it is
+written down as a known issue.
 
 ## 0. Setup
 
-- [ ] `python scripts/godmode/build_release.py --dev` finishes and prints
-      checksums for the wheel and the jar.
-- [ ] Fresh virtual environment, `pip install` of the wheel from the bundle.
-- [ ] `huntkit godmode status` shows God Mode, core compatible, no license.
-- [ ] A paid command (`huntkit godmode traffic endpoints`) refuses with a
-      license message.
-- [ ] Issue a short test license (`--days 2`), then
-      `huntkit godmode license activate` it. `license status` shows it valid.
+- [ ] Fresh virtual environment, `pip install -e .` from a clone of the repo.
+- [ ] `huntkit godmode status` shows God Mode, core compatible, and every
+      feature available.
+- [ ] `huntkit godmode traffic endpoints` runs with no workspace and reports
+      the missing workspace, not a crash.
 - [ ] `huntkit godmode doctor` has no failing check.
 - [ ] `huntkit init lab -s "<lab host>"` creates the workspace.
 
@@ -95,8 +92,6 @@ is written down as a known issue.
       Approving a draft is refused from both the CLI and the dashboard.
 - [ ] `audit.jsonl` holds a decision for every step above, and no request
       was sent by HuntKit itself.
-- [ ] Remove the test license with `license deactivate`. Paid commands
-      refuse again.
 
 ## Notes
 

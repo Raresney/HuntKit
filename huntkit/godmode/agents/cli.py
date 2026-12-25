@@ -9,10 +9,9 @@ import typer
 from ...ai.providers import get_provider, provider_names
 from ...core.workspace import Workspace, list_workspaces
 from ...utils import terminal as term
-from ..evidence.cli import PLAN_FEATURE, render_plan
+from ..evidence.cli import render_plan
 from ..evidence.model import EvidenceError
 from ..evidence.store import ensure_plan_slot, load_plan
-from ..licensing.gate import require
 from .budget import Budget
 from .llm import AgentLLM
 from .local import NUM_CTX
@@ -130,7 +129,6 @@ def run_cmd(
     yes: bool = typer.Option(False, "--yes", "-y", help="Skip the cloud-send confirmation."),
 ) -> None:
     """Run the HTTP analyst and the hypothesis agent over the imported traffic."""
-    require(FEATURE)
     ws = _open(ctx, program)
     llm = _make_llm(
         ctx,
@@ -185,8 +183,6 @@ def plan_cmd(
     yes: bool = typer.Option(False, "--yes", "-y", help="Skip the cloud-send confirmation."),
 ) -> None:
     """Let the planner agent compose a test plan from linked drafts and playbook checks."""
-    require(FEATURE)
-    require(PLAN_FEATURE)
     ws = _open(ctx, program)
     try:
         # fail on a missing finding or a plan in progress before asking for consent
@@ -245,7 +241,6 @@ def list_cmd(
     program: Optional[str] = typer.Option(None, "--program", "-p", help=_PROGRAM_HELP),
 ) -> None:
     """List past investigations."""
-    require(FEATURE)
     ws = _open(ctx, program)
     rows = [
         (i["id"], i["status"], f"{i['provider']}/{i['model']}", str(len(i["hypotheses"])))
@@ -263,7 +258,6 @@ def show_cmd(
     program: Optional[str] = typer.Option(None, "--program", "-p", help=_PROGRAM_HELP),
 ) -> None:
     """Show one investigation's hypotheses."""
-    require(FEATURE)
     ws = _open(ctx, program)
     inv = load_investigation(ws, inv_id)
     if inv is None:

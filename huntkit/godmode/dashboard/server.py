@@ -305,8 +305,6 @@ class DashboardHandler(BaseHTTPRequestHandler):
     def _act(self, path: str, payload: dict[str, Any]) -> None:
         try:
             self._json(200, actions.ACTIONS[path](self.server.ws, payload))
-        except actions.NotLicensed as exc:
-            self._json(403, {"error": str(exc)})
         except actions.ActionError as exc:
             self._json(400, {"error": str(exc)})
         except data.NotFound as exc:

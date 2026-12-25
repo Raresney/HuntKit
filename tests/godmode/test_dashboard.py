@@ -228,7 +228,3 @@ def test_cli_errors(home):  # noqa: F811
     assert bad.exit_code == 1 and "loopback" in bad.output
     Workspace.open("b", base=home)
     assert runner.invoke(app, ["godmode", "dashboard"]).exit_code == 2
-
-
-def test_dashboard_is_a_paid_feature(home, real_license):  # noqa: F811
-    assert runner.invoke(app, ["godmode", "dashboard", "--no-open"]).exit_code != 0

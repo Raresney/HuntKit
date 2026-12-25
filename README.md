@@ -1,30 +1,31 @@
-# HuntKit - God Mode Edition (private)
+# HuntKit
 
 [![CI](https://github.com/Raresney/HuntKit/actions/workflows/ci.yml/badge.svg)](https://github.com/Raresney/HuntKit/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
-![License](https://img.shields.io/badge/license-MIT%20%2B%20proprietary-blue)
+![License](https://img.shields.io/badge/license-MIT-blue)
 ![Coverage](https://img.shields.io/badge/coverage-97%25-brightgreen)
 [![PyPI](https://img.shields.io/pypi/v/huntkit)](https://pypi.org/project/huntkit/)
 [![Downloads](https://img.shields.io/pypi/dm/huntkit)](https://pypi.org/project/huntkit/)
 [![GHCR](https://img.shields.io/badge/ghcr.io-huntkit-2496ED?logo=docker&logoColor=white)](https://github.com/Raresney/HuntKit/pkgs/container/huntkit)
 ![Release](https://img.shields.io/badge/release-v0.5.0-blue)
 
-Local-first bug-bounty recon, methodology and workflow framework for _authorised_ testing.
+Local-first bug-bounty recon, methodology and workflow framework for _authorised_ testing. Free and open source under MIT.
 
-This is the private God Mode build: the public Standard core plus the edition
-code in `huntkit/godmode/`. `huntkit godmode status` lists the God Mode
-features in the build. Buyers install from the bundle described in
-[docs/godmode/INSTALL.md](docs/godmode/INSTALL.md); the milestones are in
-[docs/godmode/ROADMAP.md](docs/godmode/ROADMAP.md), and
-[docs/godmode/BURP_TEST.md](docs/godmode/BURP_TEST.md) is the manual check
-before a release.
+HuntKit has two halves, in one package:
 
-HuntKit drives the bug-bounty toolchain you already use (subfinder, httpx, naabu,
-gau, nuclei, ffuf, dalfox, and the rest) and keeps each engagement in its own
-workspace. It then scores the attack surface it found, points you at the
-playbooks for the likely bug classes, and writes a report you can share.
+- **Standard** drives the bug-bounty toolchain you already use (subfinder,
+  httpx, naabu, gau, nuclei, ffuf, dalfox, and the rest), keeps each engagement
+  in its own workspace, scores the attack surface it finds, points you at the
+  playbooks for the likely bug classes, and writes a report you can share.
+- **God Mode** (`huntkit godmode ...`) works with live HTTP traffic: a Burp
+  Suite extension and a loopback bridge, AI agents that read captured traffic
+  and propose Repeater drafts, an evidence store with confidence levels, an
+  attack graph, and a local web dashboard. HuntKit never sends a request to a
+  target: it proposes, you send every request yourself from Burp.
+
 Everything runs offline on your machine. Data leaves only through a cloud-AI
-call you approve first.
+call you approve first. [docs/godmode/INSTALL.md](docs/godmode/INSTALL.md) sets
+up the God Mode half.
 
 > Authorised testing only. Use HuntKit against assets you own or that are
 > explicitly in scope for a bug-bounty program or signed engagement. It keeps a
@@ -39,6 +40,45 @@ A full pass (scope guard, recon, scan, analyze, report, then continuous
 `monitor` and the live `dashboard`) against Acunetix's public, intentionally
 vulnerable test site. [DEMO.md](DEMO.md) has the step-by-step walkthrough with
 real output.
+
+## God Mode: Burp + AI, with you in control
+
+God Mode plugs HuntKit into the manual part of a bug hunt. Proxy a target
+through Burp, and the HuntKit extension streams in-scope traffic over a
+loopback bridge into a workspace, redacting credentials and emails at the door.
+AI agents (a local Ollama model, or a cloud model you approve per send) read
+that traffic and propose hypotheses and ready-to-send Repeater drafts. Nothing
+reaches the target on its own: you approve a draft, fetch it into Repeater, and
+send it yourself. Confirmed findings collect hashed evidence, a confidence
+level, and a per-finding test plan, all visible on a local dashboard.
+
+The whole engagement on one screen, read-only and loopback-only:
+
+![God Mode dashboard: workspace overview and attack paths by stage](docs/godmode/img/dashboard-overview.jpg)
+
+A finding with its evidence, confidence, operator verdict and test plan:
+
+![A finding with evidence, confidence and a test plan](docs/godmode/img/dashboard-finding.jpg)
+
+The attack graph: hosts, endpoints, parameters, hypotheses, drafts, findings
+and evidence, with ranked attack paths and DOT/Mermaid export:
+
+![The attack graph of one engagement](docs/godmode/img/dashboard-graph.jpg)
+
+What makes it safe to run on a real engagement:
+
+- **HuntKit never sends to the target.** Agents only read stored traffic and
+  propose; the operator sends every request from Burp. A draft is refused if
+  its host is out of scope.
+- **Secrets never reach a model.** Credentials and emails are redacted at
+  import, so a cloud summary never carries them.
+- **No auto-confirm.** A finding is only "confirmed" when the confirming
+  indicator appears in a stored test response and not in the baseline.
+- **Everything is audited.** Every approval, verdict and plan edit, from the
+  CLI or the dashboard, goes through the same scope, policy and audit checks.
+
+Set it up with [docs/godmode/INSTALL.md](docs/godmode/INSTALL.md); the Burp
+extension lives in [extensions/burp](extensions/burp).
 
 ## Highlights
 
@@ -233,7 +273,14 @@ With a single workspace, `-p` is inferred.
 | `fingerprint <file\|-> [--out]`                                                                      | Identify CDN / WAF / cloud / tech from response headers.                                                                                                         |
 | `config` · `plugins` · `workspace`                                                                   | Manage config, inspect the tool registry, list workspaces.                                                                                                       |
 | `clean -p <program>`                                                                                 | Reset stage state and/or clear the tool cache.                                                                                                                   |
-| `godmode status` · `godmode doctor`                                                                  | God Mode build only: show the edition and its features, or check this machine is ready for them.                                                                 |
+| `godmode status` · `godmode doctor`                                                                  | Show the God Mode edition and its features, or check this machine is ready for them.                                                                             |
+| `godmode bridge serve -p <program>`                                                                  | Loopback bridge that receives captured traffic from the Burp extension.                                                                                          |
+| `godmode traffic import\|endpoints\|params -p <program>`                                             | Import Burp/HAR traffic (redacted) and inspect endpoints and parameters.                                                                                         |
+| `godmode agents run -p <program> [--drafts]`                                                         | AI agents read the traffic and propose hypotheses and Repeater drafts.                                                                                           |
+| `godmode drafts list\|approve\|reject -p <program>`                                                  | Review proposed Repeater drafts; approve one to fetch into Burp, or reject it.                                                                                    |
+| `godmode evidence ... -p <program>`                                                                  | Findings with hashed evidence, confidence levels and per-finding test plans.                                                                                     |
+| `godmode graph paths -p <program>`                                                                   | Attack graph: ranked attack paths, with DOT/Mermaid export.                                                                                                      |
+| `godmode dashboard -p <program>`                                                                     | The whole engagement in a local, read-only web view.                                                                                                             |
 
 Bug classes: `idor`, `bac`, `xss`, `ssrf`, `sqli`, `ssti`, `subtakeover`,
 `authn`, `cors`.
@@ -346,6 +393,4 @@ See [CHANGELOG.md](CHANGELOG.md). Current release: v0.5.0.
 
 ## License
 
-The Standard core is MIT, see [LICENSE](LICENSE). The God Mode code in
-`huntkit/godmode/`, `tests/godmode/` and `docs/godmode/` is proprietary, see
-[huntkit/godmode/LICENSE](huntkit/godmode/LICENSE).
+MIT, see [LICENSE](LICENSE). This covers all of HuntKit, God Mode included.

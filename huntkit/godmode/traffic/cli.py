@@ -9,7 +9,6 @@ import typer
 
 from ...core.workspace import Workspace, list_workspaces
 from ...utils import terminal as term
-from ..licensing.gate import require
 from .importers import TrafficImportError, parse_export, read_export
 from .intel import known_hints, param_findings
 from .store import import_exchanges, load_endpoints
@@ -46,7 +45,6 @@ def import_cmd(
     Values are redacted before anything is written, and requests to hosts
     outside the program scope are dropped.
     """
-    require(FEATURE)
     ws = _open(ctx, program)
     try:
         exchanges = parse_export(read_export(file), fmt.lower())
@@ -82,7 +80,6 @@ def endpoints_cmd(
     limit: int = typer.Option(50, "--limit", "-n", min=1, help="Rows to show."),
 ) -> None:
     """List the templated endpoints seen in imported traffic."""
-    require(FEATURE)
     ws = _open(ctx, program)
     endpoints = load_endpoints(ws)
     if host:
@@ -118,7 +115,6 @@ def params_cmd(
     limit: int = typer.Option(100, "--limit", "-n", min=1, help="Rows to show."),
 ) -> None:
     """Show parameters worth testing, with the bug class each one suggests."""
-    require(FEATURE)
     if hint and hint.lower() not in known_hints():
         term.error(f"unknown hint {hint!r}; use one of: {', '.join(known_hints())}")
         raise typer.Exit(2)
