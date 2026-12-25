@@ -6,6 +6,33 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-25
+
+### Added
+
+- God Mode is now part of the public package, free and open source under MIT.
+  It adds, on top of Standard: a Burp Suite extension and a loopback bridge
+  that stream in-scope traffic into a workspace (credentials and emails
+  redacted at import); AI agents (local Ollama or an approved cloud model) that
+  read captured traffic and propose hypotheses and Repeater drafts; an evidence
+  store with hashed evidence and confidence levels; per-finding test plans; an
+  attack graph with ranked paths and DOT/Mermaid export; and a read-only local
+  web dashboard. HuntKit never sends a request to a target: it proposes, and
+  the operator sends every request from Burp. See
+  [docs/godmode/INSTALL.md](docs/godmode/INSTALL.md).
+- Agent reliability: Repeater drafts are no longer lost when a model puts a
+  full URL in the path field (the path is kept, a cross-host URL is refused);
+  access-control hypotheses are dropped on endpoints that never carried a
+  credential; and a textbook id-in-path IDOR is promoted to the hypothesis
+  stage even if the analyst model skips it.
+
+### Changed
+
+- All of HuntKit is MIT now; the previous God Mode licensing layer (the paid
+  gate, the `license` command, Ed25519 verification and the issuing scripts)
+  was removed, so every God Mode command runs with no license. The `cryptography`
+  dependency is gone with it.
+
 ## [0.5.0] - 2026-12-18
 
 ### Added

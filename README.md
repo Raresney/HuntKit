@@ -7,7 +7,7 @@
 [![PyPI](https://img.shields.io/pypi/v/huntkit)](https://pypi.org/project/huntkit/)
 [![Downloads](https://img.shields.io/pypi/dm/huntkit)](https://pypi.org/project/huntkit/)
 [![GHCR](https://img.shields.io/badge/ghcr.io-huntkit-2496ED?logo=docker&logoColor=white)](https://github.com/Raresney/HuntKit/pkgs/container/huntkit)
-![Release](https://img.shields.io/badge/release-v0.5.0-blue)
+![Release](https://img.shields.io/badge/release-v0.6.0-blue)
 
 Local-first bug-bounty recon, methodology and workflow framework for _authorised_ testing. Free and open source under MIT.
 
@@ -190,7 +190,7 @@ permissions:
   contents: read
 
 steps:
-  - uses: Raresney/HuntKit@v0.5.0
+  - uses: Raresney/HuntKit@v0.6.0
     id: hunt
     with:
       target: example.com # domain, IP, or CIDR; authorised assets only
@@ -389,7 +389,7 @@ implementation, under this repository's MIT license with attribution.
 
 ## Changelog
 
-See [CHANGELOG.md](CHANGELOG.md). Current release: v0.5.0.
+See [CHANGELOG.md](CHANGELOG.md). Current release: v0.6.0.
 
 ## License
 

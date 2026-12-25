@@ -4,17 +4,17 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "huntkit"
-version = "0.5.0"
+version = "0.6.0"
 description = "Local-first bug bounty recon, methodology & workflow framework for authorised testing."
 readme = "README.md"
 requires-python = ">=3.10"
-# The Standard core is MIT; huntkit/godmode is proprietary (huntkit/godmode/LICENSE).
-license = { text = "MIT (Standard core); proprietary (huntkit/godmode)" }
+license = { text = "MIT" }
 authors = [{ name = "Raresney" }]
 keywords = ["bugbounty", "recon", "security", "pentest", "cli", "osint", "framework"]
 classifiers = [
     "Environment :: Console",
     "Intended Audience :: Information Technology",
+    "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
     "Topic :: Security",
 ]
@@ -22,7 +22,6 @@ dependencies = [
     "typer>=0.12",
     "rich>=13.7",
     "pyyaml>=6.0",
-    "cryptography>=42",  # God Mode: Ed25519 license verification
 ]
 
 [project.optional-dependencies]
@@ -52,7 +51,7 @@ Issues = "https://github.com/Raresney/HuntKit/issues"
 include = ["huntkit*"]
 
 [tool.setuptools.package-data]
-huntkit = ["py.typed", "data/**/*", "godmode/LICENSE", "godmode/dashboard/static/*"]
+huntkit = ["py.typed", "data/**/*", "godmode/dashboard/static/*"]
 
 # ---- tooling -------------------------------------------------------------
 [tool.ruff]
