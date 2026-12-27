@@ -126,7 +126,6 @@ class BridgeServer(ThreadingHTTPServer):
         port: int = DEFAULT_PORT,
         max_body: int = MAX_BODY,
         max_items: int = MAX_ITEMS,
-        evidence: bool = True,
     ) -> None:
         try:
             loopback = ipaddress.ip_address(host).is_loopback
@@ -140,7 +139,6 @@ class BridgeServer(ThreadingHTTPServer):
         self.token = token
         self.max_body = max_body
         self.max_items = max_items
-        self.evidence = evidence  # the license grants evidence_engine
         self.stats = Stats()
         self._lock = threading.Lock()
         super().__init__((host, port), BridgeHandler)
@@ -316,8 +314,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             self._send(200, self.server.next_draft())
             return
         if self.path == f"{API}/findings":
-            if self._evidence_allowed():
-                self._send(200, self.server.findings())
+            self._send(200, self.server.findings())
             return
         if self.path != f"{API}/session":
             self._send(404, {"error": "not found"})
@@ -404,14 +401,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return
         self._send(200, {"id": draft_id, "status": "delivered"})
 
-    def _evidence_allowed(self) -> bool:
-        if not self.server.evidence:
-            self._send(403, {"error": "your license does not include evidence_engine"})
-        return self.server.evidence
-
     def _evidence(self, doc: Any) -> None:
-        if not self._evidence_allowed():
-            return
         if not isinstance(doc, dict):
             self._send(400, {"error": 'expected {"finding", "kind", "items": [...]}'})
             return

@@ -33,27 +33,34 @@ RUN apt-get update \
 
 ENV GOBIN=/go/bin
 ENV GOTOOLCHAIN=auto
+# Versions are pinned for reproducible, supply-chain-auditable builds: an
+# unpinned @latest would silently absorb whatever upstream ships. Bump these
+# deliberately. gowitness is left floating because it tracks chromium closely;
+# pin it too once a known-good pair is chosen.
 # One tool per layer would bloat the cache; a single RUN keeps the image lean
 # and still fails the build loudly if any tool stops building.
-RUN go install github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest \
-    && go install github.com/projectdiscovery/dnsx/cmd/dnsx@latest \
-    && go install github.com/projectdiscovery/httpx/cmd/httpx@latest \
-    && go install github.com/projectdiscovery/naabu/v2/cmd/naabu@latest \
-    && go install github.com/projectdiscovery/katana/cmd/katana@latest \
-    && go install github.com/projectdiscovery/nuclei/v3/cmd/nuclei@latest \
-    && go install github.com/projectdiscovery/chaos-client/cmd/chaos@latest \
-    && go install github.com/ffuf/ffuf/v2@latest \
-    && go install github.com/hahwul/dalfox/v2@latest \
-    && go install github.com/tomnomnom/assetfinder@latest \
-    && go install github.com/lc/gau/v2/cmd/gau@latest \
-    && go install github.com/tomnomnom/waybackurls@latest \
-    && go install github.com/hakluke/hakrawler@latest \
+RUN go install github.com/projectdiscovery/subfinder/v2/cmd/subfinder@v2.17.0 \
+    && go install github.com/projectdiscovery/dnsx/cmd/dnsx@v1.3.1 \
+    && go install github.com/projectdiscovery/httpx/cmd/httpx@v1.13.1 \
+    && go install github.com/projectdiscovery/naabu/v2/cmd/naabu@v2.8.0 \
+    && go install github.com/projectdiscovery/katana/cmd/katana@v1.9.0 \
+    && go install github.com/projectdiscovery/nuclei/v3/cmd/nuclei@v3.11.1 \
+    && go install github.com/projectdiscovery/chaos-client/cmd/chaos@v0.5.2 \
+    && go install github.com/ffuf/ffuf/v2@v2.3.0 \
+    && go install github.com/hahwul/dalfox/v2@v2.13.2 \
+    && go install github.com/tomnomnom/assetfinder@v0.1.1 \
+    && go install github.com/lc/gau/v2/cmd/gau@v2.2.4 \
+    && go install github.com/tomnomnom/waybackurls@v0.1.0 \
+    && go install github.com/hakluke/hakrawler@v1.0 \
     && go install github.com/sensepost/gowitness@latest \
-    && go install github.com/owasp-amass/amass/v4/...@master
+    && go install github.com/owasp-amass/amass/v4/...@v4.2.0
 
-# findomain ships a prebuilt Linux binary — cheaper than compiling.
+# findomain ships a prebuilt Linux binary — cheaper than compiling. Pinned to a
+# release tag so the asset can't change under us; verify the checksum against
+# the upstream release when bumping.
+ARG FINDOMAIN_VERSION=11.0.0
 RUN curl -sSL -o /tmp/findomain.zip \
-        https://github.com/findomain/findomain/releases/latest/download/findomain-linux.zip \
+        "https://github.com/findomain/findomain/releases/download/${FINDOMAIN_VERSION}/findomain-linux.zip" \
     && unzip -o /tmp/findomain.zip -d /go/bin \
     && chmod +x /go/bin/findomain \
     && rm /tmp/findomain.zip
@@ -84,13 +91,26 @@ COPY . .
 RUN pip install --no-cache-dir --break-system-packages -e . \
     && pip install --no-cache-dir --break-system-packages arjun
 
-# nuclei is useless without templates; fetch them at build so first run is hot.
-RUN nuclei -update-templates >/dev/null 2>&1 || true
+# Run as an unprivileged user, not root. Raw-socket scans (naabu SYN) then need
+# the caps to be granted to this user (e.g. `docker run --user root
+# --cap-add=NET_RAW ...`); without them naabu falls back to a connect scan, and
+# chromium headless (gowitness) is happier non-root anyway.
+RUN groupadd -r huntkit \
+    && useradd -r -g huntkit -m -d /home/huntkit huntkit \
+    && mkdir -p /data \
+    && chown -R huntkit:huntkit /data /opt/huntkit
 
 # gowitness drives headless chromium; point it at the apt binary.
 ENV HUNTKIT_HOME=/data
 ENV GOWITNESS_CHROME_PATH=/usr/bin/chromium
+ENV HOME=/home/huntkit
 VOLUME /data
+
+USER huntkit
+
+# nuclei is useless without templates; fetch them at build so first run is hot.
+# Run as the runtime user so the templates land in its HOME.
+RUN nuclei -update-templates >/dev/null 2>&1 || true
 
 ENTRYPOINT ["huntkit"]
 CMD ["doctor"]
