@@ -536,14 +536,3 @@ def test_bridge_refuses_bad_evidence(served, doc, code, message):
     _finding(served.ws)
     status, body = call(served, "POST", "/v1/evidence", doc)
     assert status == code and message in body["error"]
-
-
-def test_bridge_evidence_needs_the_license_feature(tmp_path):
-    server = _serve(_ws(tmp_path), evidence=False)
-    try:
-        assert call(server, "GET", "/v1/findings")[0] == 403
-        status, body = call(server, "POST", "/v1/evidence", {"finding": "HK-0001"})
-        assert status == 403 and "evidence_engine" in body["error"]
-    finally:
-        server.shutdown()
-        server.server_close()

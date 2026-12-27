@@ -56,7 +56,6 @@ def serve(
             token=new_token(),
             host=host,
             port=port,
-            evidence=True,
         )
     except (BridgeError, OSError) as exc:
         term.error(f"bridge did not start: {exc}")
