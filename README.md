@@ -383,9 +383,13 @@ pull request.
 
 ## Acknowledgements
 
-HuntKit's AI advisor (`feat(ai): multi-provider advisor with cloud-approval gate`)
-was selected for the [XERJ Corpus Hub](https://hub.xerj.org) as a reference
-implementation, under this repository's MIT license with attribution.
+HuntKit orchestrates an open-source bug-bounty toolchain and owes it credit:
+ProjectDiscovery's suite (subfinder, dnsx, httpx, naabu, katana, nuclei,
+chaos), ffuf, dalfox, gowitness, gau, waybackurls, assetfinder, hakrawler,
+amass, findomain, and arjun.
+
+HuntKit is also listed on the [XERJ Corpus Hub](https://hub.xerj.org) as an AI
+corpus, under this repository's MIT license with attribution.
 
 ## Changelog
 
